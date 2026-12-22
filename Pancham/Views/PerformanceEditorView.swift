@@ -16,11 +16,11 @@ struct PerformanceEditorView: View {
             // Header
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("PERFORMANCE ORDER")
+                    Text("PLAYING ORDER")
                         .font(Theme.ui(10, weight: .medium))
                         .tracking(2.2)
                         .foregroundStyle(Theme.muted)
-                    Text(isCustom ? "Custom sequence" : "Default \(composition.form.displayName) sequence")
+                    Text(isCustom ? "Your own order" : "Usual \(composition.form.displayName) order")
                         .font(Theme.display(18, weight: .medium))
                         .foregroundStyle(Theme.ink)
                 }
@@ -111,7 +111,7 @@ struct PerformanceEditorView: View {
                 Spacer()
 
                 if isCustom {
-                    Button("Reset to default") {
+                    Button("Back to the usual order") {
                         composition.withUndo(actionName: "Reset Performance Order") {
                             composition.performance = []
                         }

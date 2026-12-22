@@ -35,21 +35,21 @@ struct LibrarySidebar: View {
                 VStack(alignment: .leading, spacing: 22) {
                     librarySection(
                         title: "Library",
-                        caption: "\(library.totalCount) \(library.totalCount == 1 ? "composition" : "compositions") · \(library.folders.count) \(library.folders.count == 1 ? "folder" : "folders")",
                         emptyText: "No notations yet.",
                         lib: library,
                         isGlobal: false,
                         canEdit: true
                     )
 
-                    librarySection(
-                        title: "Global library",
-                        caption: "\(global.totalCount) shared · \(account.isAdmin ? "you manage these" : "read only")",
-                        emptyText: "Nothing shared yet.",
-                        lib: global,
-                        isGlobal: true,
-                        canEdit: account.isAdmin
-                    )
+                    if account.isAdmin || global.totalCount > 0 {
+                        librarySection(
+                            title: "Global library",
+                            emptyText: "Nothing shared yet.",
+                            lib: global,
+                            isGlobal: true,
+                            canEdit: account.isAdmin
+                        )
+                    }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 16)
@@ -98,7 +98,6 @@ struct LibrarySidebar: View {
     @ViewBuilder
     private func librarySection(
         title: String,
-        caption: String,
         emptyText: String,
         lib: Library,
         isGlobal: Bool,
@@ -106,15 +105,10 @@ struct LibrarySidebar: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title.uppercased())
-                        .font(Theme.ui(10, weight: .semibold))
-                        .tracking(2.0)
-                        .foregroundStyle(Theme.paper.opacity(0.85))
-                    Text(caption)
-                        .font(Theme.ui(10))
-                        .foregroundStyle(Theme.paper.opacity(0.48))
-                }
+                Text(title.uppercased())
+                    .font(Theme.ui(10, weight: .semibold))
+                    .tracking(2.0)
+                    .foregroundStyle(Theme.paper.opacity(0.85))
                 Spacer()
                 if canEdit {
                     HStack(spacing: 4) {
@@ -134,7 +128,8 @@ struct LibrarySidebar: View {
                                 .padding(4)
                         }
                         .buttonStyle(.plain)
-                        .help("New notation")
+                        .keyboardShortcut(isGlobal ? nil : KeyboardShortcut("n"))
+                        .help(isGlobal ? "New shared notation" : "New notation (⌘N)")
                     }
                 }
             }
@@ -190,14 +185,6 @@ struct LibrarySidebar: View {
                         )
 
                         if isOpen {
-                            if let hint = folder.ragaHint {
-                                Text(hint.uppercased())
-                                    .font(Theme.ui(9, weight: .medium))
-                                    .tracking(1.6)
-                                    .foregroundStyle(Theme.paper.opacity(0.42))
-                                    .padding(.leading, 26)
-                                    .padding(.top, 2)
-                            }
                             ForEach(folder.files) { file in
                                 fileRow(file, isGlobal: isGlobal, canEdit: canEdit, indented: true)
                             }
@@ -347,30 +334,22 @@ private struct SyncStatusFooter: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(email)
-                    .font(Theme.ui(11, weight: .medium))
-                    .foregroundStyle(Theme.paper.opacity(0.86))
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(engine.hasProblem ? Theme.danger : (engine.status == .syncing ? Color(hex: 0xD4A843) : Color(hex: 0x4E9F6E)))
+                    .frame(width: 6, height: 6)
+                Text(engine.statusText)
+                    .font(Theme.ui(10.5))
+                    .foregroundStyle(Theme.paper.opacity(0.62))
                     .lineLimit(1)
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(engine.hasProblem ? Theme.danger : (engine.status == .syncing ? Color(hex: 0xD4A843) : Color(hex: 0x4E9F6E)))
-                        .frame(width: 6, height: 6)
-                    Text(engine.statusText)
-                        .font(Theme.ui(10))
-                        .foregroundStyle(Theme.paper.opacity(0.55))
-                        .lineLimit(1)
-                }
-                .help(engine.statusText)
             }
+            .help(engine.statusText)
 
             Spacer(minLength: 0)
 
             Menu {
-                if isAdmin {
-                    Text("Admin")
-                    Divider()
-                }
+                Text(isAdmin ? "\(email) (admin)" : email)
+                Divider()
                 Button("Recently deleted…", action: onRecentlyDeleted)
                 Divider()
                 Button("Sign out", role: .destructive, action: onSignOut)

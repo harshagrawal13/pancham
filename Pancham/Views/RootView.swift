@@ -47,7 +47,8 @@ struct LibraryEditor: View {
     @State private var ws: LibraryWorkspace
     @State private var playback = PlaybackEngine()
     @State private var tuner = TunerEngine()
-    @State private var isRenderMode = false
+    /// The notation being edited. Notations open for reading, and go back to it when another one is selected.
+    @State private var editingURL: URL?
     @State private var showNowPlaying = false
     @State private var showTanpura = false
     @State private var showPerformanceEditor = false
@@ -64,6 +65,8 @@ struct LibraryEditor: View {
     }
 
     private var overlayOpen: Bool { showNowPlaying || showTanpura }
+
+    private var isEditing: Bool { editingURL != nil && editingURL == ws.selectedURL }
 
     private var overlayTransition: AnyTransition {
         reduceMotion ? .opacity : .move(edge: .bottom)
@@ -117,11 +120,13 @@ struct LibraryEditor: View {
                         Task { await session.signOut() }
                     }
                 )
+                .disabled(overlayOpen)      // its shortcuts must not act behind Play or Tanpura
 
                 EditorPane(
                     ws: ws,
-                    isRenderMode: $isRenderMode,
-                    shortcutsDisabled: overlayOpen,
+                    isEditing: isEditing,
+                    toolbarDisabled: overlayOpen,
+                    onToggleEditing: { editingURL = isEditing ? nil : ws.selectedURL },
                     onNewFile: { sheetRequest = .newFile(isGlobal: false, folder: nil) },
                     onPlay: {
                         ws.flushEdits()
@@ -178,7 +183,9 @@ struct LibraryEditor: View {
         }
         .onChange(of: ws.selectedURL) { oldURL, newURL in
             if oldURL != newURL {
+                if newURL != editingURL { editingURL = nil }
                 playback.stop()
+                playback.tempoOverride = nil        // a tempo chosen for one notation is not the next one's
                 if showNowPlaying {
                     withAnimation(overlayAnimation) { showNowPlaying = false }
                 }
@@ -198,11 +205,15 @@ struct LibraryEditor: View {
             NameSheet(request: req) { value in
                 switch req {
                 case .newFile(let isGlobal, let folder):
-                    _ = ws.createNotation(named: value, in: folder?.url, global: isGlobal)
+                    if ws.createNotation(named: value, in: folder?.url, global: isGlobal) != nil {
+                        editingURL = ws.selectedURL
+                    }
                 case .newFolder(let isGlobal):
                     _ = ws.createFolder(named: value, global: isGlobal)
                 case .rename(let target):
+                    let wasEditing = isEditing
                     ws.rename(target.url, to: value)
+                    if wasEditing { editingURL = ws.selectedURL }
                 }
             }
         }
@@ -233,27 +244,19 @@ struct LibraryEditor: View {
     }
 }
 
-// MARK: - Editor Pane (Isolated Toolbar Status So Sync Ticks Never Re-Render EditorView)
+// MARK: - Editor Pane
 
 private struct EditorPane: View {
     let ws: LibraryWorkspace
-    @Binding var isRenderMode: Bool
-    let shortcutsDisabled: Bool
+    let isEditing: Bool
+    let toolbarDisabled: Bool
+    let onToggleEditing: () -> Void
     let onNewFile: () -> Void
     let onPlay: () -> Void
     let onTanpura: () -> Void
     let onPerformance: () -> Void
     let onHistory: () -> Void
     let onAddToLibrary: () -> Void
-
-    private static var versionBadge: String {
-        #if DEBUG
-        return "DEV"
-        #else
-        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
-        return "v\(v)"
-        #endif
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -273,7 +276,7 @@ private struct EditorPane: View {
                     ScrollView {
                         EditorView(
                             composition: ws.composition,
-                            isRenderMode: isRenderMode || ws.isReadOnly,
+                            isRenderMode: !isEditing || ws.isReadOnly,
                             isReadOnly: ws.isReadOnly
                         )
                         .padding(.horizontal, 36)
@@ -287,60 +290,52 @@ private struct EditorPane: View {
 
     private var toolbar: some View {
         HStack(spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                PanchamHorizontalLockup(markSize: 22)
-                Text(Self.versionBadge)
-                    .font(Theme.mono(9.5))
-                    .foregroundStyle(Theme.muted)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .background(Theme.taalBg)
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
-            }
+            PanchamHorizontalLockup(markSize: 22)
 
-            if ws.selectedURL != nil && ws.loadError == nil {
-                Rectangle().fill(Theme.ruleFaint).frame(width: 1, height: 18)
-
-                toolbarButton("Play", systemImage: "play.fill", filled: true, action: onPlay)
-                    .keyboardShortcut("p", modifiers: shortcutsDisabled ? [] : [.command, .shift])
-
-                SyncToolbarStatus(ws: ws)
-            }
+            ToolbarNotice(ws: ws)
 
             Spacer(minLength: 8)
 
             if ws.selectedURL != nil && ws.loadError == nil {
-                if ws.isReadOnly {
-                    toolbarButton("Add to my library", systemImage: "plus.square.on.square", action: onAddToLibrary)
-                }
-
-                toolbarButton("History", systemImage: "clock.arrow.circlepath", action: onHistory)
-
-                if !ws.isReadOnly {
-                    if ws.composition.form.isStructured {
-                        toolbarButton("Performance", systemImage: "list.number", action: onPerformance)
-                    }
-
-                    toolbarButton("+ Section", action: {
-                        ws.composition.addSection()
-                    })
-
-                    toolbarButton(isRenderMode ? "Edit" : "Render", action: {
-                        isRenderMode.toggle()
-                    })
-                    .keyboardShortcut("r", modifiers: shortcutsDisabled ? [] : [.command])
-                }
+                toolbarButton("Play", systemImage: "play.fill", filled: true, action: onPlay)
+                    .keyboardShortcut("p", modifiers: [.command, .shift])
             }
 
             toolbarButton("Tanpura", systemImage: "waveform", action: onTanpura)
-                .keyboardShortcut("t", modifiers: shortcutsDisabled ? [] : [.command, .shift])
+                .keyboardShortcut("t", modifiers: [.command, .shift])
 
-            toolbarButton("+ Notation", action: onNewFile)
-                .keyboardShortcut("n", modifiers: shortcutsDisabled ? [] : [.command])
+            if ws.selectedURL != nil && ws.loadError == nil {
+                if ws.isReadOnly {
+                    toolbarButton("Add to my library", systemImage: "plus.square.on.square", action: onAddToLibrary)
+                } else {
+                    toolbarButton(isEditing ? "Done" : "Edit", systemImage: isEditing ? "checkmark" : "pencil", action: onToggleEditing)
+                        .keyboardShortcut("r", modifiers: [.command])
+                }
+            }
+
+            if ws.selectedURL != nil && ws.loadError == nil {
+                Menu {
+                    if !ws.isReadOnly && ws.composition.form.isStructured {
+                        Button("Playing order…", action: onPerformance)
+                    }
+                    Button("History…", action: onHistory)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("More")
+            }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 10)
         .background(Theme.paper)
+        .disabled(toolbarDisabled)
     }
 
     private func toolbarButton(
@@ -405,23 +400,17 @@ private struct EditorPane: View {
     }
 }
 
-/// Isolated toolbar status label so sync ticks and notices never invalidate `EditorView`.
-private struct SyncToolbarStatus: View {
+/// Isolated so notices never invalidate `EditorView`. Sync status lives in the sidebar's footer.
+private struct ToolbarNotice: View {
     let ws: LibraryWorkspace
 
     var body: some View {
-        if let text = displayText {
+        if let text = ws.notice ?? (ws.isReadOnly && ws.loadError == nil ? "Shared · read only" : nil) {
             Text(text)
                 .font(Theme.ui(11))
                 .foregroundStyle(ws.notice != nil ? Theme.accent : Theme.muted)
                 .lineLimit(1)
         }
-    }
-
-    private var displayText: String? {
-        if let notice = ws.notice { return notice }
-        if ws.isReadOnly { return "Global · read only" }
-        return ws.engine.toolbarText
     }
 }
 

@@ -42,6 +42,14 @@ struct EditorView: View {
                     }
                 }
 
+                if !isRenderMode && !isReadOnly {
+                    DashedButton("+ Section") {
+                        focus.endEditing(composition: composition)
+                        composition.addSection()
+                    }
+                    .padding(.leading, 58)
+                }
+
                 NotesView(
                     composition: composition,
                     isRenderMode: isRenderMode,

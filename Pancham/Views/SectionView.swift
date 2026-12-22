@@ -14,11 +14,7 @@ struct SectionView: View {
         VStack(alignment: .leading, spacing: 10) {
             // Section header
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text("SECTION")
-                    .font(Theme.ui(9.5, weight: .medium))
-                    .tracking(2.2)
-                    .foregroundStyle(Theme.muted)
-                    .frame(width: 48, alignment: .trailing)
+                Color.clear.frame(width: 48, height: 1)
 
                 if isRenderMode || isReadOnly {
                     if !section.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -61,11 +57,11 @@ struct SectionView: View {
             if !isRenderMode && !isReadOnly {
                 HStack(spacing: 10) {
                     Spacer().frame(width: 48)
-                    dashedButton("+ Notation row") {
+                    DashedButton("+ Notation row") {
                         focus.endEditing(composition: composition)
                         composition.addLine(type: .notation, toSection: section.id)
                     }
-                    dashedButton("+ Lyric row") {
+                    DashedButton("+ Lyric row") {
                         focus.endEditing(composition: composition)
                         composition.addLine(type: .lyric, toSection: section.id)
                     }
@@ -76,7 +72,19 @@ struct SectionView: View {
         }
     }
 
-    private func dashedButton(_ title: String, action: @escaping () -> Void) -> some View {
+}
+
+/// The "+ …" buttons that add rows and sections to the page.
+struct DashedButton: View {
+    let title: String
+    let action: () -> Void
+
+    init(_ title: String, action: @escaping () -> Void) {
+        self.title = title
+        self.action = action
+    }
+
+    var body: some View {
         Button(action: action) {
             Text(title)
                 .font(Theme.ui(11))
