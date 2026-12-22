@@ -10,36 +10,15 @@ import math
 import os
 import random
 import struct
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sf2 import build_sf2
 
 SAMPLE_RATE = 44100
 
-GEN_ATTACK = 34
-GEN_RELEASE = 38
-GEN_KEYRANGE = 43
-GEN_SAMPLEID = 53
-GEN_ROOTKEY = 58
-
-
-def timecents(seconds: float) -> int:
-    if seconds <= 0:
-        return -12000
-    return int(round(1200.0 * math.log2(seconds)))
-
-
-def chunk(cid: bytes, data: bytes) -> bytes:
-    out = cid + struct.pack("<I", len(data)) + data
-    if len(data) % 2:
-        out += b"\x00"
-    return out
-
-
-def listchunk(ltype: bytes, data: bytes) -> bytes:
-    return chunk(b"LIST", ltype + data)
-
-
-def name20(s: str) -> bytes:
-    b = s.encode("ascii", "replace")[:20]
-    return b + b"\x00" * (20 - len(b))
+# The string's averaging filter adds this much delay to each trip round the loop, in samples.
+FILTER_DELAY = 0.48
 
 
 def synth_sitar_pluck(midi_note: int, dur_s: float = 3.2) -> bytes:
@@ -117,73 +96,10 @@ def synth_sitar_pluck(midi_note: int, dur_s: float = 3.2) -> bytes:
     return struct.pack(f"<{n_samples}h", *(int(round(x * scale)) for x in out))
 
 
-def build_sf2(name: str, zones: list[dict], attack_s: float, release_s: float) -> bytes:
-    GAP = 46
-    smpl = bytearray()
-    shdr = b""
-    for z in zones:
-        start = len(smpl) // 2
-        smpl += z["pcm"]
-        end = len(smpl) // 2
-        smpl += b"\x00\x00" * GAP
-        shdr += name20(z["name"]) + struct.pack(
-            "<IIIIIBbHH", start, end, start + 8, end - 8, SAMPLE_RATE, z["root"], 0, 0, 1
-        )
-    shdr += name20("EOS") + struct.pack("<IIIIIBbHH", 0, 0, 0, 0, 0, 0, 0, 0, 0)
-
-    igen = b""
-    ibag = b""
-    imod = struct.pack("<HHhHH", 0, 0, 0, 0, 0)
-
-    def gen(op: int, amount: int) -> bytes:
-        return struct.pack("<HH", op, amount & 0xFFFF)
-
-    ibag += struct.pack("<HH", len(igen) // 4, 0)
-    igen += gen(GEN_ATTACK, timecents(attack_s))
-    igen += gen(GEN_RELEASE, timecents(release_s))
-
-    for i, z in enumerate(zones):
-        ibag += struct.pack("<HH", len(igen) // 4, 0)
-        igen += gen(GEN_KEYRANGE, z["lokey"] | (z["hikey"] << 8))
-        igen += gen(GEN_ROOTKEY, z["root"])
-        igen += gen(GEN_SAMPLEID, i)
-
-    ibag += struct.pack("<HH", len(igen) // 4, 0)
-    igen += gen(0, 0)
-
-    inst = name20(name) + struct.pack("<H", 0)
-    inst += name20("EOI") + struct.pack("<H", (len(ibag) // 4) - 1)
-
-    pgen = struct.pack("<HH", 41, 0) + struct.pack("<HH", 0, 0)
-    pbag = struct.pack("<HH", 0, 0) + struct.pack("<HH", 1, 1)
-    pmod = struct.pack("<HHhHH", 0, 0, 0, 0, 0)
-    phdr = (
-        name20(name)
-        + struct.pack("<HHHIII", 0, 0, 0, 0, 0, 0)
-        + name20("EOP")
-        + struct.pack("<HHHIII", 0, 0, 1, 0, 0, 0)
-    )
-
-    info = listchunk(
-        b"INFO",
-        chunk(b"ifil", struct.pack("<HH", 2, 1))
-        + chunk(b"isng", b"EMU8000\x00")
-        + chunk(b"INAM", name20(name)),
-    )
-    sdta = listchunk(b"sdta", chunk(b"smpl", bytes(smpl)))
-    pdta = listchunk(
-        b"pdta",
-        chunk(b"phdr", phdr)
-        + chunk(b"pbag", pbag)
-        + chunk(b"pmod", pmod)
-        + chunk(b"pgen", pgen)
-        + chunk(b"inst", inst)
-        + chunk(b"ibag", ibag)
-        + chunk(b"imod", imod)
-        + chunk(b"igen", igen)
-        + chunk(b"shdr", shdr),
-    )
-    return chunk(b"RIFF", b"sfbk" + info + sdta + pdta)
+def cents_flat(midi_note: int) -> int:
+    """How flat the pluck comes out: its delay line is a whole number of samples, and the filter adds to it."""
+    period = SAMPLE_RATE / (440.0 * (2.0 ** ((midi_note - 69) / 12.0)))
+    return round(1200 * math.log2((max(16, round(period)) + FILTER_DELAY) / period))
 
 
 def main() -> None:
@@ -196,7 +112,9 @@ def main() -> None:
             dict(
                 name=f"sitar_{root}",
                 pcm=synth_sitar_pluck(root),
+                rate=SAMPLE_RATE,
                 root=root,
+                cents=cents_flat(root),
                 lokey=lo,
                 hikey=hi,
             )

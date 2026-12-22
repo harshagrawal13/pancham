@@ -79,7 +79,10 @@ struct KaraokeLine: Identifiable, Sendable {
 struct NowPlayingView: View {
     let composition: Composition
     @Bindable var playback: PlaybackEngine
-    let onClose: () -> Void
+    /// Repeats until stopped, and waits to be started.
+    var isPractice = false
+    /// Nil when the screen around this one closes it.
+    var onClose: (() -> Void)? = nil
 
     @State private var lines: [KaraokeLine] = []
     @State private var showSettings = false
@@ -119,7 +122,7 @@ struct NowPlayingView: View {
                                     gutterWidth: gutterWidth,
                                     playback: playback,
                                     onSeekCell: { ci in
-                                        playback.seek(composition, stepIndex: line.stepIndex, cell: ci)
+                                        playback.seek(composition, stepIndex: line.stepIndex, cell: ci, loops: isPractice)
                                     }
                                 )
                                 .id(line.stepIndex)
@@ -161,17 +164,25 @@ struct NowPlayingView: View {
         .focusable()
         .focusEffectDisabled()
         .onKeyPress(.space) {
-            playback.togglePause(composition: composition)
+            playback.togglePause(composition: composition, loops: isPractice)
             return .handled
         }
         .onKeyPress(.escape) {
+            guard let onClose else { return .ignored }
             playback.stop()
             onClose()
             return .handled
         }
         .onAppear {
             lines = KaraokeLine.build(composition)
-            playback.play(composition, withCountdown: true)
+            if isPractice {
+                playback.cue(composition)
+            } else {
+                playback.play(composition, withCountdown: true)
+            }
+        }
+        .onChange(of: ObjectIdentifier(composition)) { _, _ in
+            lines = KaraokeLine.build(composition)
         }
         .onChange(of: composition.revision) { _, _ in
             lines = KaraokeLine.build(composition)
@@ -204,10 +215,10 @@ struct NowPlayingView: View {
                 tempoControl
 
                 Button {
-                    playback.togglePause(composition: composition)
+                    playback.togglePause(composition: composition, loops: isPractice)
                 } label: {
                     Label(
-                        (playback.isPlaying || playback.countdown != nil) ? "Pause" : (playback.isPaused ? "Resume" : "Replay"),
+                        (playback.isPlaying || playback.countdown != nil) ? "Pause" : (playback.isPaused ? "Resume" : (isPractice ? "Play" : "Replay")),
                         systemImage: (playback.isPlaying || playback.countdown != nil) ? "pause.fill" : "play.fill"
                     )
                     .font(Theme.ui(12, weight: .medium))
@@ -220,7 +231,7 @@ struct NowPlayingView: View {
                 .buttonStyle(.plain)
 
                 Button {
-                    playback.restart(composition)
+                    playback.restart(composition, loops: isPractice)
                 } label: {
                     Image(systemName: "arrow.counterclockwise")
                         .font(.system(size: 12, weight: .medium))
@@ -248,17 +259,19 @@ struct NowPlayingView: View {
                     settingsPopover
                 }
 
-                Button {
-                    playback.stop()
-                    onClose()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Theme.muted)
-                        .padding(7)
+                if let onClose {
+                    Button {
+                        playback.stop()
+                        onClose()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Theme.muted)
+                            .padding(7)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Close (Esc)")
                 }
-                .buttonStyle(.plain)
-                .help("Close (Esc)")
             }
         }
         .padding(.horizontal, 28)
@@ -365,19 +378,6 @@ struct NowPlayingView: View {
                 .tracking(2.0)
                 .foregroundStyle(Theme.muted)
 
-            // Instrument
-            HStack {
-                Text("Voice").font(Theme.ui(12)).foregroundStyle(Theme.ink)
-                Spacer()
-                Picker("", selection: $playback.instrument) {
-                    ForEach(PlaybackEngine.Instrument.allCases) { inst in
-                        Text(inst.displayName).tag(inst)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 150)
-            }
-
             // Sa (Scale)
             HStack {
                 Text("Sa").font(Theme.ui(12)).foregroundStyle(Theme.ink)
@@ -395,10 +395,9 @@ struct NowPlayingView: View {
 
             Divider()
 
-            // Melody volume
             HStack {
-                Text("Melody").font(Theme.ui(12)).frame(width: 56, alignment: .leading)
-                Slider(value: $playback.instrumentVolume, in: 0...1)
+                Text("Sitar").font(Theme.ui(12)).frame(width: 56, alignment: .leading)
+                Slider(value: $playback.sitarVolume, in: 0...1)
             }
 
             // Tanpura on/off and its volume
@@ -510,7 +509,7 @@ private struct KaraokeRowView: View {
     @ViewBuilder
     private func precomputedSwaras(_ tokens: [SwaraToken], size: CGFloat, color: Color) -> some View {
         if tokens.isEmpty {
-            Color.clear.frame(height: size)
+            Text("सा").font(Theme.devanagari(size)).hidden()      // as tall as a note, so the words below line up
         } else {
             let scale: CGFloat = switch tokens.count {
             case 1:  1.0

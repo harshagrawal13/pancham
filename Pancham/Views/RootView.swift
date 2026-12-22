@@ -50,7 +50,7 @@ struct LibraryEditor: View {
     /// The notation being edited. Notations open for reading, and go back to it when another one is selected.
     @State private var editingURL: URL?
     @State private var showNowPlaying = false
-    @State private var showTanpura = false
+    @State private var showRiyaz = false
     @State private var showPerformanceEditor = false
     @State private var showRecentlyDeleted = false
     @State private var sheetRequest: SheetRequest?
@@ -64,7 +64,7 @@ struct LibraryEditor: View {
         self._ws = State(initialValue: LibraryWorkspace(session: session, account: account))
     }
 
-    private var overlayOpen: Bool { showNowPlaying || showTanpura }
+    private var overlayOpen: Bool { showNowPlaying || showRiyaz }
 
     private var isEditing: Bool { editingURL != nil && editingURL == ws.selectedURL }
 
@@ -120,7 +120,7 @@ struct LibraryEditor: View {
                         Task { await session.signOut() }
                     }
                 )
-                .disabled(overlayOpen)      // its shortcuts must not act behind Play or Tanpura
+                .disabled(overlayOpen)      // its shortcuts must not act behind Play or Riyaz
 
                 EditorPane(
                     ws: ws,
@@ -132,8 +132,8 @@ struct LibraryEditor: View {
                         ws.flushEdits()
                         withAnimation(overlayAnimation) { showNowPlaying = true }
                     },
-                    onTanpura: {
-                        withAnimation(overlayAnimation) { showTanpura = true }
+                    onRiyaz: {
+                        withAnimation(overlayAnimation) { showRiyaz = true }
                     },
                     onPerformance: {
                         showPerformanceEditor = true
@@ -164,9 +164,9 @@ struct LibraryEditor: View {
                 .zIndex(10)
             }
 
-            if showTanpura {
-                TanpuraView(tuner: tuner) {
-                    withAnimation(overlayAnimation) { showTanpura = false }
+            if showRiyaz {
+                RiyazView(tuner: tuner, playback: playback) {
+                    withAnimation(overlayAnimation) { showRiyaz = false }
                 }
                 .transition(overlayTransition)
                 .zIndex(11)
@@ -253,7 +253,7 @@ private struct EditorPane: View {
     let onToggleEditing: () -> Void
     let onNewFile: () -> Void
     let onPlay: () -> Void
-    let onTanpura: () -> Void
+    let onRiyaz: () -> Void
     let onPerformance: () -> Void
     let onHistory: () -> Void
     let onAddToLibrary: () -> Void
@@ -301,8 +301,9 @@ private struct EditorPane: View {
                     .keyboardShortcut("p", modifiers: [.command, .shift])
             }
 
-            toolbarButton("Tanpura", systemImage: "waveform", action: onTanpura)
+            toolbarButton("Riyaz", systemImage: "waveform", action: onRiyaz)
                 .keyboardShortcut("t", modifiers: [.command, .shift])
+                .help("Alankars, and the tanpura with a tuner")
 
             if ws.selectedURL != nil && ws.loadError == nil {
                 if ws.isReadOnly {
@@ -374,7 +375,7 @@ private struct EditorPane: View {
                 .foregroundStyle(Theme.muted)
             HStack(spacing: 12) {
                 toolbarButton("+ New notation", filled: true, action: onNewFile)
-                toolbarButton("Tanpura", systemImage: "waveform", action: onTanpura)
+                toolbarButton("Riyaz", systemImage: "waveform", action: onRiyaz)
             }
         }
     }

@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// Riyaz practice screen with continuous tanpura drone and isolated 60fps vocal pitch tuner.
+/// The Tanpura half of the riyaz screen: continuous tanpura drone and isolated 60fps vocal pitch tuner.
 /// Static controls and the 25-rung ladder never re-render on 20 Hz pitch updates.
 struct TanpuraView: View {
     @Bindable var tuner: TunerEngine
-    let onClose: () -> Void
 
     var body: some View {
         ZStack {
@@ -91,19 +90,6 @@ struct TanpuraView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 5))
             }
             .buttonStyle(.plain)
-
-            Button {
-                tuner.end()
-                onClose()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.muted)
-                    .padding(7)
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.escape, modifiers: [])
-            .help("Close (Esc)")
         }
         .padding(.horizontal, 28)
         .padding(.vertical, 14)
