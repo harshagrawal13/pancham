@@ -670,11 +670,15 @@ final class SyncEngine {
             in: targetDir, base: safeName, claimedLowercased: claimedLowercased, ignoring: oldURL
         )
         do {
-            try storage.write(remoteData, to: oldURL)
-            if oldURL.path != wantedURL.path {
-                try storage.moveItem(from: oldURL, to: wantedURL)
-                touched.append(oldURL)
+            // The old file is untouched until the new one is in place: if this fails halfway, the next pass
+            // must not mistake the server's text for a local edit.
+            let sameFile = oldURL.path.lowercased() == wantedURL.path.lowercased()
+            if sameFile, oldURL.path != wantedURL.path, FileManager.default.fileExists(atPath: oldURL.path) {
+                try storage.moveItem(from: oldURL, to: wantedURL)       // only upper or lower case differs
             }
+            try storage.write(remoteData, to: wantedURL)
+            if !sameFile { try? FileManager.default.removeItem(at: oldURL) }
+            if oldURL.path != wantedURL.path { touched.append(oldURL) }
         } catch {
             problems[key] = "“\(doc.name)” couldn't be saved to this Mac: \(error.localizedDescription)"
             return false

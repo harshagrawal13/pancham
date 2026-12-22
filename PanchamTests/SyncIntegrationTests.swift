@@ -690,6 +690,33 @@ final class SyncIntegrationTests: XCTestCase {
         XCTAssertEqual(try title(of: Data(contentsOf: b.library("Yaman/Song.pancham"))), "wanted")
     }
 
+    func testAMoveThatCannotBeWrittenIsRetriedNotUndone() async throws {
+        let a = try await device("me@test.dev")
+        let b = try await device("me@test.dev")
+        let old = a.library("Song.pancham"), moved = a.library("Yaman/Song.pancham")
+        try write("v1", to: old)
+        await a.engine.syncAndWait()
+        await b.engine.syncAndWait()
+        try write("v2", to: moved)
+        try FileManager.default.removeItem(at: old)
+        a.engine.libraryEvent(.renamed(from: old, to: moved))
+        await a.engine.syncAndWait()
+
+        let blocker = b.library("Yaman")                                 // a file where the folder should go
+        try Data().write(to: blocker)
+        await b.engine.syncAndWait()
+        await b.engine.syncAndWait()
+        XCTAssertEqual(try title(of: Data(contentsOf: b.library("Song.pancham"))), "v1")
+        try FileManager.default.removeItem(at: blocker)
+        await b.engine.syncAndWait()
+        XCTAssertEqual(b.engine.status, .idle)
+        XCTAssertEqual(try title(of: Data(contentsOf: b.library("Yaman/Song.pancham"))), "v2")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: b.library("Song.pancham").path))
+        let docs = try await b.api.feed(after: 0)
+        XCTAssertEqual(docs.map(\.folder), ["Yaman"])
+        XCTAssertEqual(docs.map(\.rev), [2])
+    }
+
     func testTwoNotationsWithOneNameAreNotRenamedOnTheServer() async throws {
         let a = try await device("me@test.dev")
         let b = try await device("me@test.dev")
