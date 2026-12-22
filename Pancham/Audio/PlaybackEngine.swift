@@ -145,7 +145,7 @@ final class PlaybackEngine {
     var tonicMidi: Int = 61 {
         didSet {
             if tonicMidi != oldValue {
-                retuneDrone()
+                drone.tuning = TanpuraTuning(tonicMidi: tonicMidi, firstString: .pa)
                 tuneTabla()
                 recompileInPlace()
             }
@@ -186,7 +186,7 @@ final class PlaybackEngine {
                 if droneEnabled && isPlaying {
                     startDroneIfNeeded()
                 } else if !droneEnabled {
-                    stopDrone()
+                    drone.stop()
                 }
             }
         }
@@ -212,10 +212,7 @@ final class PlaybackEngine {
     @ObservationIgnored private let melodyMix = AVAudioMixerNode()
     @ObservationIgnored private let metronomeMix = AVAudioMixerNode()
     @ObservationIgnored private let droneMix = AVAudioMixerNode()
-    @ObservationIgnored private let dronePlayers = (0..<3).map { _ in AVAudioPlayerNode() }
-    @ObservationIgnored private let dronePitch = (0..<3).map { _ in AVAudioUnitVarispeed() }
-    @ObservationIgnored private var droneBuffer: AVAudioPCMBuffer?
-    @ObservationIgnored private var droneConnected = false
+    @ObservationIgnored private let drone = TanpuraDrone(tuning: TanpuraTuning(tonicMidi: 61, firstString: .pa))
     @ObservationIgnored private var graphBuilt = false
     @ObservationIgnored private var samplerLoaded = false
     @ObservationIgnored private var configObserver: NSObjectProtocol?
@@ -318,59 +315,16 @@ final class PlaybackEngine {
         graphBuilt = true
     }
 
-    private func connectDroneIfNeeded() {
-        guard !droneConnected else { return }
-        if droneBuffer == nil {
-            droneBuffer = TunerEngine.synthesizeSeamlessTanpuraBuffer()
-        }
-        guard let buf = droneBuffer else { return }
-        for i in 0..<3 {
-            engine.attach(dronePlayers[i])
-            engine.attach(dronePitch[i])
-            engine.connect(dronePlayers[i], to: dronePitch[i], format: buf.format)
-            engine.connect(dronePitch[i], to: droneMix, format: buf.format)
-        }
-        droneConnected = true
-    }
-
     private func startDroneIfNeeded() {
-        guard droneEnabled else { return }
-        connectDroneIfNeeded()
-        guard let buf = droneBuffer, engine.isRunning else { return }
-        let offsets = [-5, 0, -12] // mandra Pa, madhya Sa, mandra Sa
-        let gains: [Float] = [0.55, 1.0, 0.70]
-        let nativeHz = 138.307
-        for i in 0..<3 {
-            let targetHz = 440.0 * pow(2.0, Double(tonicMidi + offsets[i] - 69) / 12.0)
-            dronePitch[i].rate = Float(targetHz / nativeHz)
-            dronePlayers[i].volume = gains[i]
-            if !dronePlayers[i].isPlaying {
-                dronePlayers[i].scheduleBuffer(buf, at: nil, options: .loops, completionHandler: nil)
-                dronePlayers[i].play()
-            }
-        }
-    }
-
-    private func retuneDrone() {
-        guard droneConnected else { return }
-        let offsets = [-5, 0, -12]
-        let nativeHz = 138.307
-        for i in 0..<3 {
-            let targetHz = 440.0 * pow(2.0, Double(tonicMidi + offsets[i] - 69) / 12.0)
-            dronePitch[i].rate = Float(targetHz / nativeHz)
-        }
-    }
-
-    private func stopDrone() {
-        for p in dronePlayers where p.isPlaying {
-            p.stop()
-        }
+        guard droneEnabled, engine.isRunning else { return }
+        drone.connect(in: engine, to: droneMix)
+        drone.start()
     }
 
     private func ensureEngineRunning() -> Bool {
         setupGraph()
         if droneEnabled {
-            connectDroneIfNeeded()
+            drone.connect(in: engine, to: droneMix)
         }
         if !engine.isRunning {
             do {
@@ -490,7 +444,7 @@ final class PlaybackEngine {
             countdownTask?.cancel()
             countdownTask = nil
             countdown = nil
-            stopDrone()
+            drone.stop()
             isPaused = true
             isPlaying = false
             return
@@ -499,7 +453,7 @@ final class PlaybackEngine {
         pausedOffset = currentPlaybackOffset()
         cancelScheduler()
         silenceAllNotes()
-        stopDrone()
+        drone.stop()
         isPlaying = false
         isPaused = true
     }
@@ -559,7 +513,7 @@ final class PlaybackEngine {
         countdown = nil
         cancelScheduler()
         silenceAllNotes()
-        stopDrone()
+        drone.stop()
         if metronomePlayer.isPlaying {
             metronomePlayer.stop()
         }
@@ -761,7 +715,7 @@ final class PlaybackEngine {
     private func finishPlayback() {
         activeTimer = nil
         silenceAllNotes()
-        stopDrone()
+        drone.stop()
         if metronomePlayer.isPlaying {
             metronomePlayer.stop()
         }

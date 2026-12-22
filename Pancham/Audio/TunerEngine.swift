@@ -84,13 +84,6 @@ final class TunerTelemetry {
 /// Real-time continuous tanpura drone + Accelerate/vDSP YIN vocal pitch tuner.
 @MainActor @Observable
 final class TunerEngine {
-    enum DroneTopString: String, CaseIterable, Identifiable, Sendable {
-        case pa = "Pa"
-        case ma = "Ma"
-        var id: String { rawValue }
-        var semitoneOffset: Int { self == .pa ? -5 : -7 }
-    }
-
     enum MicPermission: Equatable, Sendable {
         case unknown
         case granted
@@ -100,7 +93,6 @@ final class TunerEngine {
     static let saRange: ClosedRange<Int> = 45...72
     static let inTuneThresholdCents: Double = 12
     static let targetHoldGoal: Double = 4.0
-    private static let nativeTanpuraHz: Double = 138.307
 
     // MARK: - Observable State (Low-Frequency)
 
@@ -108,17 +100,13 @@ final class TunerEngine {
 
     var tonicMidi: Int = 57 {
         didSet {
-            if tonicMidi != oldValue, droneOn {
-                retuneDrone()
-            }
+            drone.tuning = TanpuraTuning(tonicMidi: tonicMidi, firstString: topString)
         }
     }
 
-    var topString: DroneTopString = .pa {
+    var topString: TanpuraTuning.FirstString = .pa {
         didSet {
-            if topString != oldValue, droneOn {
-                retuneDrone()
-            }
+            drone.tuning = TanpuraTuning(tonicMidi: tonicMidi, firstString: topString)
         }
     }
 
@@ -157,10 +145,8 @@ final class TunerEngine {
 
     @ObservationIgnored private let engine = AVAudioEngine()
     @ObservationIgnored private let droneMix = AVAudioMixerNode()
-    @ObservationIgnored private let stringPlayers = (0..<3).map { _ in AVAudioPlayerNode() }
-    @ObservationIgnored private let stringTimePitch = (0..<3).map { _ in AVAudioUnitVarispeed() }
+    @ObservationIgnored private let drone = TanpuraDrone(tuning: TanpuraTuning(tonicMidi: 57, firstString: .pa))
     @ObservationIgnored private var graphBuilt = false
-    @ObservationIgnored private var loopBuffer: AVAudioPCMBuffer?
     @ObservationIgnored private var tapInstalled = false
     @ObservationIgnored private var isActive = false
     @ObservationIgnored private var isFadingOut = false
@@ -231,12 +217,7 @@ final class TunerEngine {
 
         beginTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            // Load and crossfade tanpura buffer off the main thread.
-            if self.loopBuffer == nil {
-                self.loopBuffer = await Task.detached(priority: .userInitiated) {
-                    Self.synthesizeSeamlessTanpuraBuffer()
-                }.value
-            }
+            await self.drone.preload()
             guard !Task.isCancelled, self.isActive else { return }
 
             let granted = await self.ensureMicPermission()
@@ -264,9 +245,7 @@ final class TunerEngine {
         droneFadeTask = nil
 
         removeMicTap()
-        for p in stringPlayers {
-            if p.isPlaying { p.stop() }
-        }
+        drone.stop()
         droneMix.outputVolume = 0
         if engine.isRunning {
             engine.stop()
@@ -285,9 +264,7 @@ final class TunerEngine {
     private func handleRouteChange() {
         guard isActive else { return }
         removeMicTap()
-        for p in stringPlayers {
-            if p.isPlaying { p.stop() }
-        }
+        drone.stop()
         if engine.isRunning {
             engine.stop()
         }
@@ -310,13 +287,7 @@ final class TunerEngine {
         engine.connect(droneMix, to: engine.mainMixerNode, format: nil)
         droneMix.outputVolume = 0
 
-        let format = loopBuffer?.format
-        for i in 0..<3 {
-            engine.attach(stringPlayers[i])
-            engine.attach(stringTimePitch[i])
-            engine.connect(stringPlayers[i], to: stringTimePitch[i], format: format)
-            engine.connect(stringTimePitch[i], to: droneMix, format: format)
-        }
+        drone.connect(in: engine, to: droneMix)
         graphBuilt = true
     }
 
@@ -337,24 +308,13 @@ final class TunerEngine {
     // MARK: - Tanpura Drone
 
     private func startDrone() {
-        guard isActive, let buf = loopBuffer else { return }
+        guard isActive else { return }
         guard ensureEngineRunning() else { return }
 
         droneFadeTask?.cancel()
         isFadingOut = false
 
-        let offsets = [topString.semitoneOffset, 0, -12]
-        let gains: [Float] = [0.55, 1.0, 0.70]
-
-        for i in 0..<3 {
-            let targetHz = 440.0 * pow(2.0, Double(tonicMidi + offsets[i] - 69) / 12.0)
-            stringTimePitch[i].rate = Float(targetHz / Self.nativeTanpuraHz)
-            stringPlayers[i].volume = gains[i]
-            if !stringPlayers[i].isPlaying {
-                stringPlayers[i].scheduleBuffer(buf, at: nil, options: .loops)
-                stringPlayers[i].play()
-            }
-        }
+        drone.start()
 
         // Smooth 0.8s fade-in that tracks live `droneVolume` changes.
         droneFadeTask = Task { @MainActor [weak self] in
@@ -365,14 +325,6 @@ final class TunerEngine {
                 self.droneMix.outputVolume = self.droneVolume * frac
                 try? await Task.sleep(for: .milliseconds(40))
             }
-        }
-    }
-
-    private func retuneDrone() {
-        let offsets = [topString.semitoneOffset, 0, -12]
-        for i in 0..<3 {
-            let targetHz = 440.0 * pow(2.0, Double(tonicMidi + offsets[i] - 69) / 12.0)
-            stringTimePitch[i].rate = Float(targetHz / Self.nativeTanpuraHz)
         }
     }
 
@@ -390,73 +342,9 @@ final class TunerEngine {
             }
             guard let self, !Task.isCancelled else { return }
             self.droneMix.outputVolume = 0
-            for p in self.stringPlayers where p.isPlaying {
-                p.stop()
-            }
+            self.drone.stop()
             self.isFadingOut = false
         }
-    }
-
-    /// Loads `tanpura.wav` off the main thread, extracts sustain (0.8s–5.2s), flattens RMS envelope,
-    /// and applies a 0.35s equal-power crossfade loop for a seamless pluck-free drone.
-    nonisolated static func synthesizeSeamlessTanpuraBuffer() -> AVAudioPCMBuffer? {
-        guard let url = Bundle.main.url(forResource: "tanpura", withExtension: "wav"),
-              let file = try? AVAudioFile(forReading: url) else { return nil }
-        let format = file.processingFormat
-        let sr = format.sampleRate
-        let totalFrames = AVAudioFrameCount(file.length)
-        guard let raw = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: totalFrames) else { return nil }
-        do {
-            try file.read(into: raw)
-        } catch {
-            return nil
-        }
-
-        let startFrame = min(Int(0.8 * sr), Int(totalFrames) / 4)
-        let endFrame = min(Int(5.2 * sr), Int(totalFrames))
-        let sliceLen = endFrame - startFrame
-        let xfadeLen = min(Int(0.35 * sr), sliceLen / 4)
-        let loopLen = sliceLen - xfadeLen
-        guard loopLen > 2048, let chData = raw.floatChannelData else { return nil }
-
-        let chCount = Int(format.channelCount)
-        guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(loopLen)) else { return nil }
-        out.frameLength = AVAudioFrameCount(loopLen)
-        guard let outData = out.floatChannelData else { return nil }
-
-        // Compute block RMS on channel 0 to flatten decay toward median loudness.
-        let block = 2048
-        let numBlocks = max(1, sliceLen / block)
-        var rmsValues = [Float](repeating: 0, count: numBlocks)
-        for b in 0..<numBlocks {
-            var rms: Float = 0
-            let ptr = chData[0].advanced(by: startFrame + b * block)
-            vDSP_rmsqv(ptr, 1, &rms, vDSP_Length(block))
-            rmsValues[b] = max(rms, 1e-5)
-        }
-        let sortedRMS = rmsValues.sorted()
-        let medianRMS = sortedRMS[sortedRMS.count / 2]
-
-        for ch in 0..<chCount {
-            let src = chData[ch]
-            let dst = outData[ch]
-            for i in 0..<loopLen {
-                let bIdx = min(numBlocks - 1, i / block)
-                let gain = min(2.5, max(0.4, medianRMS / rmsValues[bIdx]))
-                var sample = src[startFrame + i] * gain
-                if i < xfadeLen {
-                    let t = Float(i) / Float(xfadeLen)
-                    let fadeIn = sin(t * .pi * 0.5)
-                    let fadeOut = cos(t * .pi * 0.5)
-                    let tailIdx = startFrame + loopLen + i
-                    let tailBlock = min(numBlocks - 1, (loopLen + i) / block)
-                    let tailGain = min(2.5, max(0.4, medianRMS / rmsValues[tailBlock]))
-                    sample = sample * fadeIn + (src[tailIdx] * tailGain) * fadeOut
-                }
-                dst[i] = sample
-            }
-        }
-        return out
     }
 
     // MARK: - Microphone Capture & Real-Time-Safe DSP Pipeline
