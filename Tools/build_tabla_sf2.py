@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build tabla.sf2, the Teentaal theka's strokes, from mmiron's CC0 tabla bols (Freesound pack 8162).
+"""Build tabla.sf2, the thekas' strokes, from mmiron's CC0 tabla bols (Freesound pack 8162).
 
 The lossless copies come from Sonic Pi's sample set. All the strokes are one player on one pair of drums, with
 the dayan at C#4. Each take gets its own key, listed in `Pancham/Audio/TablaTheka.swift`. The dayan takes are
@@ -21,6 +21,9 @@ TAKES = [
     (24, "tabla_ghe2.flac", None,  0.12, "02fbfe4919aa6bb7540a69e9b233e8238447182922efd7c78fbf38075bf89f28"),
     (25, "tabla_ghe3.flac", None,  0.12, "53d300a9fbcdeb50a093323a78219ae8b43fb690aa1a149117be02211d6ad3fd"),
     (26, "tabla_ghe7.flac", None,  0.12, "d9eb69040c81347aca84abdb311c1dda0e36dc57457e981493fa057942bfa3d9"),
+    (27, "tabla_ke1.flac",  None,  0.12, "1d6742207c77d6bba5a1ef83cf9642f056fac79384612abad669ec0c18c91b3b"),
+    (28, "tabla_ke2.flac",  None,  0.12, "0fcbede2a4c19a136f20820cfb6ab9d13a112fc55e54f0653a551e9e65dfcca4"),
+    (29, "tabla_ke3.flac",  None,  0.12, "bd6b009e2759a38cea185deac3f47e7f870940256550afe4f0bb849133b7f5a0"),
     (30, "tabla_na.flac",   557.5, 0.11, "2cf51e38f5173d582d751c4333e5b658f02c01944a5b0d648ef83949edc92563"),
     (32, "tabla_tas1.flac", 554.4, 0.11, "df730eddd8400d3163655033454cc223bda9c2a1c6b2d6068531f7cbf12b47b2"),
     (33, "tabla_tas2.flac", 560.0, 0.11, "ef40d32d60bb9759604de2b636014fa030242047073ebca5e887e7e160c685ff"),

@@ -108,11 +108,6 @@ final class PlaybackEngine {
         case off = "Off"
 
         var id: String { rawValue }
-
-        /// The beat this taal can have: the click stands in where there is no theka.
-        func available(in taal: TaalID) -> Beat {
-            self == .tabla && taal.theka == nil ? .click : self
-        }
     }
 
     static let noAudioMessage = "Your Mac isn't playing any sound just now. Check the sound output, then press Play again."
@@ -500,15 +495,21 @@ final class PlaybackEngine {
         play(composition, withCountdown: true)
     }
 
-    func seek(stepIndex: Int, cell: Int) {
+    /// Plays on from a cell, also when the notation has already played to its end.
+    func seek(_ composition: Composition, stepIndex: Int, cell: Int) {
+        if activeComposition == nil {
+            activeComposition = composition
+            scoreBPM = Self.parseBPM(composition.bpm) ?? Self.defaultBPM
+        }
         guard let comp = activeComposition else { return }
+        let now = isPlaying && countdown == nil ? currentPlaybackOffset() : pausedOffset
         compiled = Self.compile(
             composition: comp,
             bpm: effectiveBPM,
             tonic: tonicMidi,
             beat: beat
         )
-        guard let targetTime = compiled.timeFor(stepIndex: stepIndex, cell: cell) else { return }
+        guard let targetTime = compiled.timeFor(stepIndex: stepIndex, cell: cell, now: now) else { return }
         countdownTask?.cancel()
         countdownTask = nil
         countdown = nil
@@ -774,10 +775,18 @@ final class PlaybackEngine {
         var events: [ScheduledEvent] = []
         var spans: [NoteSpan] = []
         var totalDuration: Double = 0
-        var cellStartTimes: [String: Double] = [:]
+        /// When each cell starts, once for every time its step is played.
+        var cellStartTimes: [String: [Double]] = [:]
 
-        func timeFor(stepIndex: Int, cell: Int) -> Double? {
-            cellStartTimes["\(stepIndex):\(cell)"]
+        /// Stays in the repeat being played at `now`; any other step starts from its first time through.
+        func timeFor(stepIndex: Int, cell: Int, now: Double) -> Double? {
+            guard let starts = cellStartTimes["\(stepIndex):\(cell)"], let first = starts.first else { return nil }
+            let passes = cellStartTimes["\(stepIndex):0"] ?? []
+            guard let last = passes.last, let pass = passes.lastIndex(where: { $0 <= now }), starts.indices.contains(pass) else {
+                return first
+            }
+            let passLength = passes.count > 1 ? passes[1] - passes[0] : totalDuration
+            return now < last + passLength ? starts[pass] : first
         }
     }
 
@@ -796,12 +805,11 @@ final class PlaybackEngine {
         let beatDur = 60.0 / max(1, bpm)
         let units = composition.performanceUnits()
         let markers = composition.taal.markers
-        let beat = beat.available(in: composition.taal)
-        let theka = beat == .tabla ? composition.taal.theka : nil
+        let theka = beat == .tabla ? composition.taal.theka : []
 
         var notes: [(pitch: UInt8, start: Double, dur: Double)] = []
         var events: [ScheduledEvent] = []
-        var cellStartTimes: [String: Double] = [:]
+        var cellStartTimes: [String: [Double]] = [:]
         var cursorTime: Double = 0
         var lastNoteIndex: Int? = nil
         var matra = 0
@@ -815,10 +823,7 @@ final class PlaybackEngine {
 
             for ci in 0..<cellCount {
                 let cellStart = cursorTime
-                let key = "\(unit.stepIndex):\(ci)"
-                if cellStartTimes[key] == nil {
-                    cellStartTimes[key] = cellStart
-                }
+                cellStartTimes["\(unit.stepIndex):\(ci)", default: []].append(cellStart)
 
                 events.append(ScheduledEvent(
                     time: cellStart,
@@ -827,10 +832,15 @@ final class PlaybackEngine {
                 ))
 
                 let marker = ci < markers.count ? markers[ci] : ""
-                if let theka, ci < theka.count {
+                if ci < theka.count {
                     let strokes = theka[ci].strokes(marker: marker, beat: matra)
-                    events.append(ScheduledEvent(time: cellStart, order: 2, action: .tabla(strokes, damping: ringing)))
-                    ringing = strokes
+                    if !strokes.isEmpty {
+                        // The bass alone leaves the dayan ringing; any other bol damps both drums.
+                        let bassAlone = strokes.allSatisfy { $0.drum == .bayan }
+                        let damping = bassAlone ? ringing.filter { $0.drum == .bayan } : ringing
+                        events.append(ScheduledEvent(time: cellStart, order: 2, action: .tabla(strokes, damping: damping)))
+                        ringing = ringing.filter { !damping.contains($0) } + strokes
+                    }
                 } else if beat == .click {
                     events.append(ScheduledEvent(
                         time: cellStart,

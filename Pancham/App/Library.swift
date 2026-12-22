@@ -23,11 +23,6 @@ struct LibraryFolder: Identifiable, Hashable, Sendable {
     let url: URL
     var name: String
     var files: [LibraryFile]
-
-    /// First non-empty raga among files in this folder (shown in sidebar when expanded).
-    var ragaHint: String? {
-        files.first(where: { !$0.raga.isEmpty })?.raga
-    }
 }
 
 /// Manages a flat + 1-level folder library of `.pancham` notation files.

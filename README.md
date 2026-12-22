@@ -7,7 +7,8 @@ A native macOS app for writing Hindustani classical music notations in the Bhatk
 - Document-based (each notation is a `.pancham` file). File → New, Open, Save, Duplicate, Revert, Open Recent. macOS autosave + versioning come for free.
 - 16-cell matra grid (or 14 for Deepchandi) with sections, notation lines, and lyric lines.
 - Title, raga, taal, laya, and BPM metadata.
-- Edit / Render toggle (⌘R). Render mode rewrites cells into typeset Devanagari with proper decorations, and is the view used for export.
+- Notations open in a clean reading view; Edit (⌘R) opens the page for changes and Done closes it again. A new notation starts in editing.
+- Play (⇧⌘P) follows the notation beat by beat, with the tempo beside the pause button; click any beat to play from there.
 - Hindustan Editorial visual design — cream paper, aubergine ink, EB Garamond + Noto Serif Devanagari + IBM Plex Sans (all bundled).
 
 ## Running it

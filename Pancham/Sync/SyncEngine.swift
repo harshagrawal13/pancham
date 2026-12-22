@@ -40,10 +40,6 @@ final class SyncEngine {
         return status == .signedOut
     }
 
-    var toolbarText: String? {
-        status == .idle && lastSynced != nil ? nil : statusText
-    }
-
     private(set) var status: Status = .idle
     private(set) var lastSynced: Date?
     private(set) var fileChanges = FileChanges()
