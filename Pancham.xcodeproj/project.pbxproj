@@ -11,7 +11,9 @@
 		041BDD929ED916FB493D0E0B /* SyncEngine+Actions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 503FFDE9887F1D1D90F2A92B /* SyncEngine+Actions.swift */; };
 		0C8D26F0E64FA0A1C6E89DFC /* PanchamApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0361C25F57AA062E3D16EECD /* PanchamApp.swift */; };
 		113F435C45DBCB7BEFB8AEAE /* NotesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21C1D3904E05B5497CCEEF32 /* NotesView.swift */; };
+		133CC05209F55B340C53B7C8 /* TablaTheka.swift in Sources */ = {isa = PBXBuildFile; fileRef = C88E7061112B4C6A4636A84A /* TablaTheka.swift */; };
 		1603CF1F3E61D85D5B611892 /* SwaraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64B8A9D06674EFCA64CBF9C4 /* SwaraView.swift */; };
+		16FBEA6252D65714C572445D /* TablaThekaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC6043AF7AB27485FABDD0B7 /* TablaThekaTests.swift */; };
 		170FCE84B69AC517D5D623CB /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = 5589A9D734A057EAAF4D63B5 /* Fonts */; };
 		18CBA1CF0DF5D18153B5221E /* tanpura.wav in Resources */ = {isa = PBXBuildFile; fileRef = 316BC8CDC09C2879AF14397C /* tanpura.wav */; };
 		1DC8BFB9B3722124E19FA3EA /* Composition.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8C55FF8295E7B84C55136E2 /* Composition.swift */; };
@@ -43,6 +45,7 @@
 		8210F9F70EE31D0A90834DBA /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BD2659571A286633F9D6307 /* SyncEngine.swift */; };
 		824E8DA6D206BAB0BE9B6BF2 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ADC0513DB717581EB37954B /* Library.swift */; };
 		8625E0679B53E1FEF5155929 /* vsco-organ.sf2 in Resources */ = {isa = PBXBuildFile; fileRef = 38EB984CA50B616600C41939 /* vsco-organ.sf2 */; };
+		8645B579BAD876715EE8B8AE /* TablaTheka.swift in Sources */ = {isa = PBXBuildFile; fileRef = C88E7061112B4C6A4636A84A /* TablaTheka.swift */; };
 		977A81F118D1E4F1ACAC8064 /* Composition.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8C55FF8295E7B84C55136E2 /* Composition.swift */; };
 		97B33B568A33A8ABE78F44AD /* MetaHeaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9028E03A09114CBEBB875C2 /* MetaHeaderView.swift */; };
 		AA60B142A7D78EC47BFA6D00 /* Taal.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAB0BFF3DA6BC60E3A5F4F0D /* Taal.swift */; };
@@ -104,8 +107,10 @@
 		9F3A4F5F934B314C7F2A25E9 /* EditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorView.swift; sourceTree = "<group>"; };
 		A461BBD27B99C7A054D22B2F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		A8C55FF8295E7B84C55136E2 /* Composition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Composition.swift; sourceTree = "<group>"; };
+		AC6043AF7AB27485FABDD0B7 /* TablaThekaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TablaThekaTests.swift; sourceTree = "<group>"; };
 		B2786191EF2DC01CAD2BAF0B /* vsco-strings.sf2 */ = {isa = PBXFileReference; path = "vsco-strings.sf2"; sourceTree = "<group>"; };
 		B88263098E4C8DA709190A58 /* PanchamTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PanchamTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C88E7061112B4C6A4636A84A /* TablaTheka.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TablaTheka.swift; sourceTree = "<group>"; };
 		D0C4F279E65FC50CB1F3033E /* Pancham.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pancham.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D7CB7CD712C5CD7DFF4890EF /* WorkspaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceTests.swift; sourceTree = "<group>"; };
 		D9028E03A09114CBEBB875C2 /* MetaHeaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaHeaderView.swift; sourceTree = "<group>"; };
@@ -184,6 +189,7 @@
 			children = (
 				01AEC69AA4F98F040F36DCA8 /* RewriteRegressionTests.swift */,
 				F26A18DEB9EFD85782FAB441 /* SyncIntegrationTests.swift */,
+				AC6043AF7AB27485FABDD0B7 /* TablaThekaTests.swift */,
 				D7CB7CD712C5CD7DFF4890EF /* WorkspaceTests.swift */,
 			);
 			path = PanchamTests;
@@ -193,6 +199,7 @@
 			isa = PBXGroup;
 			children = (
 				09044E1AA4DCB3A8F05403A9 /* PlaybackEngine.swift */,
+				C88E7061112B4C6A4636A84A /* TablaTheka.swift */,
 				56BBCA391BB26CF3A46761DB /* Theka.swift */,
 				491EBB6D5C534DF869AA2AC6 /* TunerEngine.swift */,
 			);
@@ -406,6 +413,7 @@
 				29118E823E1EF5A82F883F98 /* SyncEngine.swift in Sources */,
 				59AFD25D893414B50AAE4A2E /* SyncState.swift in Sources */,
 				AA60B142A7D78EC47BFA6D00 /* Taal.swift in Sources */,
+				8645B579BAD876715EE8B8AE /* TablaTheka.swift in Sources */,
 				5E974C7ADD58B0073933010B /* TanpuraView.swift in Sources */,
 				22BEA206CB76D93A884C3B9A /* Theka.swift in Sources */,
 				D1B2B80495445E09BC6F4FE0 /* Theme.swift in Sources */,
@@ -431,6 +439,8 @@
 				8011EF76228266A42D91AC9D /* SyncIntegrationTests.swift in Sources */,
 				507E178ECFE2FE827DE0D47D /* SyncState.swift in Sources */,
 				FB8006DA796F20F4A58109A6 /* Taal.swift in Sources */,
+				133CC05209F55B340C53B7C8 /* TablaTheka.swift in Sources */,
+				16FBEA6252D65714C572445D /* TablaThekaTests.swift in Sources */,
 				C69596D7C23D8A590D3EA192 /* WorkspaceTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -101,10 +101,26 @@ final class PlaybackEngine {
         let cell: Int
     }
 
+    /// What keeps the beat under the melody.
+    enum Beat: String, CaseIterable, Identifiable, Sendable {
+        case tabla = "Tabla"
+        case click = "Click"
+        case off = "Off"
+
+        var id: String { rawValue }
+
+        /// The beat this taal can have: the click stands in where there is no theka.
+        func available(in taal: TaalID) -> Beat {
+            self == .tabla && taal.theka == nil ? .click : self
+        }
+    }
+
     static let defaultBPM: Double = 120
     nonisolated static let minBPM: Double = 20
     nonisolated static let maxBPM: Double = 300
     static let tonicRange: ClosedRange<Int> = 55...67
+    /// The Sa of the dayan recorded in `tabla.sf2` (C#4).
+    static let recordedDayanSa = 61
 
     // MARK: - Observable Transport State
 
@@ -130,6 +146,7 @@ final class PlaybackEngine {
         didSet {
             if tonicMidi != oldValue {
                 retuneDrone()
+                tuneTabla()
                 recompileInPlace()
             }
         }
@@ -143,9 +160,9 @@ final class PlaybackEngine {
         }
     }
 
-    var metronomeEnabled: Bool = true {
+    var beat: Beat = .tabla {
         didSet {
-            if metronomeEnabled != oldValue {
+            if beat != oldValue {
                 recompileInPlace()
             }
         }
@@ -156,6 +173,10 @@ final class PlaybackEngine {
     }
 
     var metronomeVolume: Float = 0.70 {
+        didSet { applyVolumes() }
+    }
+
+    var tablaVolume: Float = 0.60 {
         didSet { applyVolumes() }
     }
 
@@ -181,6 +202,11 @@ final class PlaybackEngine {
     @ObservationIgnored private let melodySampler = AVAudioUnitSampler()
     @ObservationIgnored private let melodyEQ = AVAudioUnitEQ(numberOfBands: 3)
     @ObservationIgnored private let melodyReverb = AVAudioUnitReverb()
+    /// Two samplers with one SoundFont, so the dayan can be tuned to Sa without moving the bass drum.
+    @ObservationIgnored private let dayanSampler = AVAudioUnitSampler()
+    @ObservationIgnored private let bayanSampler = AVAudioUnitSampler()
+    @ObservationIgnored private let tablaReverb = AVAudioUnitReverb()
+    @ObservationIgnored private let tablaMix = AVAudioMixerNode()
     @ObservationIgnored private let metronomePlayer = AVAudioPlayerNode()
     @ObservationIgnored private let metronomeBuffers = MetronomeBuffers()
     @ObservationIgnored private let melodyMix = AVAudioMixerNode()
@@ -264,6 +290,13 @@ final class PlaybackEngine {
         engine.attach(melodySampler)
         engine.attach(melodyEQ)
         engine.attach(melodyReverb)
+        tablaReverb.loadFactoryPreset(.mediumRoom)
+        tablaReverb.wetDryMix = 12
+
+        engine.attach(dayanSampler)
+        engine.attach(bayanSampler)
+        engine.attach(tablaMix)
+        engine.attach(tablaReverb)
         engine.attach(metronomePlayer)
         engine.attach(melodyMix)
         engine.attach(metronomeMix)
@@ -272,6 +305,10 @@ final class PlaybackEngine {
         engine.connect(melodySampler, to: melodyEQ, format: nil)
         engine.connect(melodyEQ, to: melodyReverb, format: nil)
         engine.connect(melodyReverb, to: melodyMix, format: nil)
+        engine.connect(dayanSampler, to: tablaMix, format: nil)
+        engine.connect(bayanSampler, to: tablaMix, format: nil)
+        engine.connect(tablaMix, to: tablaReverb, format: nil)
+        engine.connect(tablaReverb, to: engine.mainMixerNode, format: nil)
         engine.connect(metronomePlayer, to: metronomeMix, format: metronomeBuffers.format)
         engine.connect(melodyMix, to: engine.mainMixerNode, format: nil)
         engine.connect(metronomeMix, to: engine.mainMixerNode, format: nil)
@@ -345,6 +382,7 @@ final class PlaybackEngine {
         }
         if !samplerLoaded {
             samplerLoaded = loadSamplerVoice(instrument)
+            loadTabla()
         }
         if !metronomePlayer.isPlaying {
             metronomePlayer.play()
@@ -383,7 +421,25 @@ final class PlaybackEngine {
         }
     }
 
+    private func loadTabla() {
+        guard let url = Bundle.main.url(forResource: "tabla", withExtension: "sf2") else { return }
+        for sampler in [dayanSampler, bayanSampler] {
+            sampler.overallGain = 7
+            try? sampler.loadSoundBankInstrument(
+                at: url, program: 0,
+                bankMSB: UInt8(kAUSampler_DefaultMelodicBankMSB),
+                bankLSB: UInt8(kAUSampler_DefaultBankLSB)
+            )
+        }
+        tuneTabla()
+    }
+
+    private func tuneTabla() {
+        dayanSampler.globalTuning = Float(tonicMidi - Self.recordedDayanSa) * 100
+    }
+
     private func applyVolumes() {
+        tablaMix.outputVolume = tablaVolume
         melodyMix.outputVolume = instrumentVolume
         metronomeMix.outputVolume = metronomeVolume
         droneMix.outputVolume = droneVolume
@@ -413,7 +469,7 @@ final class PlaybackEngine {
             composition: composition,
             bpm: effectiveBPM,
             tonic: tonicMidi,
-            metronomeEnabled: metronomeEnabled
+            beat: beat
         )
         guard compiled.totalDuration > 0 else { return }
         guard ensureEngineRunning() else { return }
@@ -454,7 +510,7 @@ final class PlaybackEngine {
             composition: comp,
             bpm: effectiveBPM,
             tonic: tonicMidi,
-            metronomeEnabled: metronomeEnabled
+            beat: beat
         )
         guard ensureEngineRunning() else { return }
         isPaused = false
@@ -482,7 +538,7 @@ final class PlaybackEngine {
             composition: comp,
             bpm: effectiveBPM,
             tonic: tonicMidi,
-            metronomeEnabled: metronomeEnabled
+            beat: beat
         )
         guard let targetTime = compiled.timeFor(stepIndex: stepIndex, cell: cell) else { return }
         countdownTask?.cancel()
@@ -528,7 +584,7 @@ final class PlaybackEngine {
             composition: comp,
             bpm: effectiveBPM,
             tonic: tonicMidi,
-            metronomeEnabled: metronomeEnabled
+            beat: beat
         )
         if playingNow {
             cancelScheduler()
@@ -549,7 +605,7 @@ final class PlaybackEngine {
             composition: comp,
             bpm: newBPM,
             tonic: tonicMidi,
-            metronomeEnabled: metronomeEnabled
+            beat: beat
         )
         pausedOffset = min(newOffset, compiled.totalDuration)
         if playingNow {
@@ -565,7 +621,7 @@ final class PlaybackEngine {
         countdownTask?.cancel()
         let player = metronomePlayer
         let bufs = metronomeBuffers
-        let useMetro = metronomeEnabled
+        let useMetro = beat != .off
         countdownTask = Task { @MainActor [weak self] in
             guard let self else { return }
             for n in [3, 2, 1] {
@@ -604,10 +660,10 @@ final class PlaybackEngine {
     }
 
     private func silenceAllNotes() {
-        let mSampler = melodySampler
+        let samplers = [melodySampler, dayanSampler, bayanSampler]
         midiQueue.async {
             for note: UInt8 in 0...127 {
-                mSampler.stopNote(note, onChannel: 0)
+                for sampler in samplers { sampler.stopNote(note, onChannel: 0) }
             }
         }
     }
@@ -621,6 +677,8 @@ final class PlaybackEngine {
         playbackStartOffset = offset
 
         let mSampler = melodySampler
+        let dayan = dayanSampler
+        let bayan = bayanSampler
         let mPlayer = metronomePlayer
         let mBufs = metronomeBuffers
 
@@ -657,6 +715,14 @@ final class PlaybackEngine {
                         mSampler.startNote(pitch, withVelocity: vel, onChannel: 0)
                     case .noteOff(let pitch):
                         mSampler.stopNote(pitch, onChannel: 0)
+                    case .tabla(let strokes, let damping):
+                        for stroke in damping {
+                            (stroke.drum == .dayan ? dayan : bayan).stopNote(stroke.key, onChannel: 0)
+                        }
+                        for stroke in strokes {
+                            (stroke.drum == .dayan ? dayan : bayan)
+                                .startNote(stroke.key, withVelocity: stroke.velocity, onChannel: 0)
+                        }
                     case .metronome(let beat):
                         mPlayer.scheduleBuffer(mBufs.buffer(for: beat), at: nil, options: .interrupts, completionHandler: nil)
                     case .highlight(let cursor, let step):
@@ -721,6 +787,8 @@ final class PlaybackEngine {
     enum ScheduledAction: Sendable {
         case noteOn(UInt8, UInt8)
         case noteOff(UInt8)
+        /// A bol, and the strokes still ringing that the hands damp as they play it.
+        case tabla([TablaStroke], damping: [TablaStroke])
         case metronome(MetronomeBeat)
         case highlight(Cursor, Int)
     }
@@ -752,17 +820,21 @@ final class PlaybackEngine {
         composition: Composition,
         bpm: Double,
         tonic: Int,
-        metronomeEnabled: Bool
+        beat: Beat
     ) -> CompiledTimeline {
         let beatDur = 60.0 / max(1, bpm)
         let units = composition.performanceUnits()
         let markers = composition.taal.markers
+        let beat = beat.available(in: composition.taal)
+        let theka = beat == .tabla ? composition.taal.theka : nil
 
         var notes: [(pitch: UInt8, start: Double, dur: Double)] = []
         var events: [ScheduledEvent] = []
         var cellStartTimes: [String: Double] = [:]
         var cursorTime: Double = 0
         var lastNoteIndex: Int? = nil
+        var matra = 0
+        var ringing: [TablaStroke] = []
 
         for unit in units {
             guard composition.sections.indices.contains(unit.section),
@@ -783,8 +855,12 @@ final class PlaybackEngine {
                     action: .highlight(Cursor(section: unit.section, line: unit.line, cell: ci), unit.stepIndex)
                 ))
 
-                if metronomeEnabled {
-                    let marker = ci < markers.count ? markers[ci] : ""
+                let marker = ci < markers.count ? markers[ci] : ""
+                if let theka, ci < theka.count {
+                    let strokes = theka[ci].strokes(marker: marker, beat: matra)
+                    events.append(ScheduledEvent(time: cellStart, order: 2, action: .tabla(strokes, damping: ringing)))
+                    ringing = strokes
+                } else if beat == .click {
                     events.append(ScheduledEvent(
                         time: cellStart,
                         order: 2,
@@ -814,6 +890,7 @@ final class PlaybackEngine {
                     }
                 }
                 cursorTime += beatDur
+                matra += 1
             }
         }
 

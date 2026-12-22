@@ -317,6 +317,13 @@ struct NowPlayingView: View {
         }
     }
 
+    private func beatVolume(_ label: String, _ volume: Binding<Float>) -> some View {
+        HStack {
+            Text(label).font(Theme.ui(12)).frame(width: 56, alignment: .leading)
+            Slider(value: volume, in: 0...1)
+        }
+    }
+
     private var settingsPopover: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("PLAYBACK SETTINGS")
@@ -418,15 +425,27 @@ struct NowPlayingView: View {
                 }
             }
 
-            // Metronome toggle + volume
-            Toggle("Metronome", isOn: $playback.metronomeEnabled)
-                .font(Theme.ui(12))
-
-            if playback.metronomeEnabled {
-                HStack {
-                    Text("Click").font(Theme.ui(12)).frame(width: 56, alignment: .leading)
-                    Slider(value: $playback.metronomeVolume, in: 0...1)
+            // Beat: tabla theka or click, and its volume
+            HStack {
+                Text("Beat").font(Theme.ui(12)).foregroundStyle(Theme.ink)
+                Spacer()
+                Picker("", selection: Binding(
+                    get: { playback.beat.available(in: composition.taal) },
+                    set: { playback.beat = $0 }
+                )) {
+                    ForEach(PlaybackEngine.Beat.allCases.filter { $0.available(in: composition.taal) == $0 }) { beat in
+                        Text(beat.rawValue).tag(beat)
+                    }
                 }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 170, alignment: .trailing)
+            }
+
+            switch playback.beat.available(in: composition.taal) {
+            case .tabla: beatVolume("Tabla", $playback.tablaVolume)
+            case .click: beatVolume("Click", $playback.metronomeVolume)
+            case .off:   EmptyView()
             }
         }
         .padding(16)

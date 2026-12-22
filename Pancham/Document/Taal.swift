@@ -71,9 +71,6 @@ enum TaalID: String, CaseIterable, Codable, Identifiable, Sendable {
         }
     }
 
-    /// True if a metronome/theka cycle is defined for this taal.
-    var hasTheka: Bool { true }
-
     // MARK: - Precomputed Static Tables
 
     private static let teentaalBeats = Array(1...16)
