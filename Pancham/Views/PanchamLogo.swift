@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// The Pancham mark — the finished artwork shipped in Assets.xcassets.
 struct PanchamLogo: View {
-    var size: CGFloat = 72
+    var size: CGFloat = 64
 
     var body: some View {
         Image("PanchamLogo")
@@ -10,41 +9,41 @@ struct PanchamLogo: View {
             .interpolation(.high)
             .aspectRatio(contentMode: .fit)
             .frame(width: size, height: size)
-            .accessibilityLabel("Pancham")
     }
 }
 
-/// Stacked lockup: mark · hairline rule · PANCHAM in small-caps EB Garamond.
 struct PanchamStackedLockup: View {
-    var markSize: CGFloat = 84
-    var color: Color = Theme.ink
-    var ruleColor: Color = Theme.ruleFaint
+    var markSize: CGFloat = 72
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
             PanchamLogo(size: markSize)
-            Rectangle().fill(ruleColor).frame(width: 32, height: 1)
-            Text("PANCHAM")
-                .font(Theme.display(16, weight: .medium))
-                .tracking(3)
-                .foregroundStyle(color)
+            VStack(spacing: 2) {
+                Text("Pancham")
+                    .font(Theme.display(26, weight: .medium))
+                    .foregroundStyle(Theme.ink)
+                Text("पंचम")
+                    .font(Theme.devanagari(15))
+                    .foregroundStyle(Theme.muted)
+            }
         }
     }
 }
 
-/// Horizontal lockup: mark alongside "Pancham" in EB Garamond.
 struct PanchamHorizontalLockup: View {
-    var markSize: CGFloat = 38
-    var wordSize: CGFloat = 19
-    var color: Color = Theme.ink
+    var markSize: CGFloat = 26
 
     var body: some View {
-        HStack(spacing: markSize * 0.3) {
+        HStack(spacing: 8) {
             PanchamLogo(size: markSize)
-            Text("Pancham")
-                .font(Theme.display(wordSize, weight: .medium))
-                .tracking(0.3)
-                .foregroundStyle(color)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("Pancham")
+                    .font(Theme.display(17, weight: .medium))
+                    .foregroundStyle(Theme.ink)
+                Text("पंचम")
+                    .font(Theme.devanagari(12))
+                    .foregroundStyle(Theme.muted)
+            }
         }
     }
 }

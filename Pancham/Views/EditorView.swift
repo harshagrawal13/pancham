@@ -1,58 +1,82 @@
 import SwiftUI
 
-/// The paper page itself — meta header, sections, notes.
 struct EditorView: View {
     @Bindable var composition: Composition
     let isRenderMode: Bool
+    let isReadOnly: Bool
 
-    /// Single shared edit-focus, so only one TextField mounts across the grid.
     @State private var focus = EditorFocus()
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            MetaHeaderView(composition: composition, isRenderMode: isRenderMode)
+        ZStack {
+            // Archival paper sheet with sibling shadow layer (avoids re-rasterizing text shadow)
+            RoundedRectangle(cornerRadius: 2)
+                .fill(Theme.paper)
+                .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
+                .shadow(color: .black.opacity(0.11), radius: 24, y: 8)
 
-            LazyVStack(alignment: .leading, spacing: 32) {
-                ForEach(Array(composition.sections.enumerated()), id: \.element.id) { idx, section in
-                    SectionView(
-                        section: section,
-                        sectionIndex: idx,
-                        taal: composition.taal,
-                        isRenderMode: isRenderMode,
-                        canRemove: composition.sections.count > 1,
-                        onRemove: { removeSection(id: section.id) },
-                        onAddNotation: { addLine(sectionId: section.id, type: .notation) },
-                        onAddLyric:    { addLine(sectionId: section.id, type: .lyric) }
-                    )
+            VStack(alignment: .leading, spacing: 28) {
+                MetaHeaderView(
+                    composition: composition,
+                    isRenderMode: isRenderMode,
+                    isReadOnly: isReadOnly
+                )
+
+                LazyVStack(alignment: .leading, spacing: 28) {
+                    ForEach(Array(composition.sections.indices), id: \.self) { si in
+                        let section = composition.sections[si]
+                        SectionView(
+                            section: section,
+                            sectionIndex: si,
+                            composition: composition,
+                            canRemove: composition.sections.count > 1,
+                            isRenderMode: isRenderMode,
+                            isReadOnly: isReadOnly,
+                            focus: focus,
+                            onRemove: {
+                                focus.endEditing(composition: composition)
+                                composition.removeSection(id: section.id)
+                            }
+                        )
+                    }
+                }
+
+                NotesView(
+                    composition: composition,
+                    isRenderMode: isRenderMode,
+                    isReadOnly: isReadOnly
+                )
+
+                if !isRenderMode && !isReadOnly {
+                    LegendView()
                 }
             }
-            .padding(.top, 28)
-
-            if !isRenderMode {
-                LegendView()
-                    .padding(.top, 28)
-            }
-
-            NotesView(composition: composition, isRenderMode: isRenderMode)
+            .padding(.horizontal, 64)
+            .padding(.vertical, 52)
         }
-        .padding(.init(top: 52, leading: 64, bottom: 48, trailing: 64))
+        .overlay(alignment: .top) {
+            PaperTopRule().frame(height: 3)
+        }
         .frame(maxWidth: 860)
-        .paperBackground()
-        .environment(focus)
-    }
-
-    private func removeSection(id: UUID) {
-        composition.sections.removeAll { $0.id == id }
-        if composition.sections.isEmpty {
-            composition.sections = [CompositionSection(matras: composition.matras)]
+        .onAppear {
+            composition.undoManager = undoManager
         }
-    }
-
-    private func addLine(sectionId: UUID, type: LineType) {
-        guard let i = composition.sections.firstIndex(where: { $0.id == sectionId }) else { return }
-        let m = composition.matras
-        composition.sections[i].lines.append(
-            Line(type: type, cells: Array(repeating: "", count: m))
-        )
+        .onChange(of: undoManager) { _, um in
+            composition.undoManager = um
+        }
+        .onChange(of: isRenderMode) { _, render in
+            if render {
+                focus.endEditing(composition: composition)
+            }
+        }
+        .onChange(of: isReadOnly) { _, ro in
+            if ro {
+                focus.endEditing(composition: composition)
+            }
+        }
+        .onDisappear {
+            focus.endEditing(composition: composition)
+        }
     }
 }

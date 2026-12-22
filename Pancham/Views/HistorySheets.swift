@@ -1,213 +1,360 @@
 import SwiftUI
 
-/// A paper card for the history-ish sheets, matching `NameSheet`.
-private struct SheetCard<Content: View>: View {
-    let eyebrow: String
-    let title: String
-    let subtitle: String
-    @ViewBuilder let content: Content
+struct HistoryView: View {
+    let engine: SyncEngine
+    let url: URL
+    let name: String
+    let canRestore: Bool
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var revisions: [RevisionInfo] = []
+    @State private var loading = true
+    @State private var loadError: String?
+    @State private var actionError: String?
+    @State private var restoringRev: Int?
+    @State private var actionTask: Task<Void, Never>?
+
+    private static let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateStyle = .medium
+        f.timeStyle = .short
+        return f
+    }()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(eyebrow)
-                .font(Theme.ui(10)).tracking(2.5).textCase(.uppercase)
-                .foregroundStyle(Theme.muted).padding(.bottom, 6)
-            Text(title)
-                .font(Theme.display(20, weight: .medium))
-                .foregroundStyle(Theme.ink).padding(.bottom, 4)
-            Text(subtitle)
-                .font(Theme.display(13)).foregroundStyle(Theme.muted)
-                .lineSpacing(3).padding(.bottom, 16)
-            content
-        }
-        .padding(.init(top: 28, leading: 32, bottom: 24, trailing: 32))
-        .frame(width: 520)
-        .background(Theme.paper)
-        .overlay(alignment: .top) { PaperTopRule().frame(height: 3) }
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-}
-
-/// What both lists show while loading, when loading failed, and (optionally) when there is nothing.
-private struct LoadPanel<Content: View>: View {
-    let loading: Bool
-    let error: String
-    var empty: String? = nil
-    var minHeight: CGFloat = 120
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        if loading {
-            ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: minHeight)
-        } else if !error.isEmpty {
-            Text(error).font(Theme.ui(12)).foregroundStyle(Theme.danger)
-                .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .center)
-        } else if let empty {
-            Text(empty).font(Theme.display(14)).foregroundStyle(Theme.muted)
-                .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .center)
-        } else {
-            content
-        }
-    }
-}
-
-/// Every saved version of one notation. Restoring one adds it on top as a new revision, so
-/// nothing in the list is ever lost.
-struct HistoryView: View {
-    let url: URL
-    let engine: SyncEngine
-    /// Global notations can be read but only changed by admins.
-    let canRestore: Bool
-    let onClose: () -> Void
-
-    @State private var revisions: [RevisionInfo] = []
-    @State private var loading = true
-    @State private var error = ""
-    @State private var restoring: Int?
-
-    var body: some View {
-        SheetCard(eyebrow: "History",
-                  title: url.deletingPathExtension().lastPathComponent,
-                  subtitle: "Every version that has been saved, newest first. Restoring one makes it the current version and keeps the others.") {
-            LoadPanel(loading: loading, error: error) {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(revisions.enumerated()), id: \.element.id) { i, r in
-                            row(r, older: i + 1 < revisions.count ? revisions[i + 1] : nil, isCurrent: i == 0)
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("REVISION HISTORY")
+                        .font(Theme.ui(10, weight: .medium))
+                        .tracking(2.0)
+                        .foregroundStyle(Theme.muted)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(name)
+                            .font(Theme.devanagari(18, weight: .medium))
+                            .foregroundStyle(Theme.ink)
+                        if !loading && loadError == nil {
+                            Text("\(revisions.count) \(revisions.count == 1 ? "version" : "versions")")
+                                .font(Theme.ui(11))
+                                .foregroundStyle(Theme.muted)
                         }
                     }
                 }
-                .frame(height: min(340, CGFloat(revisions.count) * 52 + 2))
-                .overlay(Rectangle().strokeBorder(Theme.ruleFaint, lineWidth: 1))
-            }
-            HStack {
-                Text("\(revisions.count) \(revisions.count == 1 ? "version" : "versions")")
-                    .font(Theme.ui(11)).foregroundStyle(Theme.muted)
                 Spacer()
-                Button("Close", action: onClose).buttonStyle(OutlineButtonStyle())
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
             }
-            .padding(.top, 20)
-        }
-        .task { await load() }
-    }
+            .padding(20)
 
-    private func row(_ r: RevisionInfo, older: RevisionInfo?, isCurrent: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
-                    Text(Self.summary(r, older: older))
-                        .font(Theme.ui(12.5, weight: .medium)).foregroundStyle(Theme.ink)
-                    if isCurrent {
-                        Text("Current").font(Theme.ui(9, weight: .medium)).tracking(1.5).textCase(.uppercase)
-                            .foregroundStyle(Theme.accent)
+            Rectangle().fill(Theme.ruleFaint).frame(height: 1)
+
+            if let actionError {
+                inlineErrorBanner(actionError) { self.actionError = nil }
+            }
+
+            if loading {
+                VStack(spacing: 10) {
+                    ProgressView()
+                    Text("Loading history…").font(Theme.ui(12)).foregroundStyle(Theme.muted)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let loadError {
+                VStack(spacing: 10) {
+                    Text(loadError)
+                        .font(Theme.ui(13))
+                        .foregroundStyle(Theme.danger)
+                        .multilineTextAlignment(.center)
+                    Button("Retry") {
+                        Task { await loadHistory() }
                     }
                 }
-                Text([r.createdAt.formatted(date: .abbreviated, time: .shortened), r.device.map { "on \($0)" }]
-                    .compactMap { $0 }.joined(separator: " · "))
-                    .font(Theme.ui(10.5)).foregroundStyle(Theme.muted)
-            }
-            Spacer()
-            if canRestore && !isCurrent && !r.deleted {
-                Button(restoring == r.rev ? "Restoring…" : "Restore") { restore(r) }
-                    .buttonStyle(OutlineButtonStyle())
-                    .disabled(restoring != nil)
+                .padding(24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if revisions.isEmpty {
+                Text("No revisions saved on the server yet.")
+                    .font(Theme.display(15))
+                    .foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List(revisions) { rev in
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 8) {
+                                Text("Rev \(rev.rev)")
+                                    .font(Theme.mono(12))
+                                    .foregroundStyle(Theme.ink)
+                                if rev.rev == revisions.first?.rev {
+                                    Text("CURRENT")
+                                        .font(Theme.ui(9, weight: .semibold))
+                                        .tracking(1.2)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(Theme.accent.opacity(0.14))
+                                        .foregroundStyle(Theme.accent)
+                                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                                }
+                                if rev.deleted {
+                                    Text("DELETED")
+                                        .font(Theme.ui(9, weight: .semibold))
+                                        .foregroundStyle(Theme.danger)
+                                }
+                            }
+
+                            HStack(spacing: 6) {
+                                if let date = rev.createdAt {
+                                    Text(Self.dateFormatter.string(from: date))
+                                }
+                                if let device = rev.device, !device.isEmpty {
+                                    Text("· \(device)")
+                                }
+                                if let note = rev.note, !note.isEmpty {
+                                    Text("· \(note)")
+                                }
+                            }
+                            .font(Theme.ui(11))
+                            .foregroundStyle(Theme.muted)
+                        }
+
+                        Spacer()
+
+                        if canRestore && rev.rev != revisions.first?.rev && !rev.deleted {
+                            Button {
+                                restore(rev: rev.rev)
+                            } label: {
+                                if restoringRev == rev.rev {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Text("Restore")
+                                        .font(Theme.ui(11.5, weight: .medium))
+                                }
+                            }
+                            .disabled(restoringRev != nil)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
+                .listStyle(.inset)
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.ruleFaint.opacity(0.6)).frame(height: 1) }
-    }
-
-    static func summary(_ r: RevisionInfo, older: RevisionInfo?) -> String {
-        if let note = r.note, !note.isEmpty { return note.prefix(1).uppercased() + note.dropFirst() }
-        guard let older else { return "Created" }
-        if r.deleted && !older.deleted { return "Deleted" }
-        if !r.deleted && older.deleted { return "Brought back" }
-        var parts: [String] = []
-        if r.name != older.name { parts.append("Renamed from “\(older.name)”") }
-        if r.folder != older.folder {
-            parts.append(r.folder.isEmpty ? "Moved out of “\(older.folder)”" : "Moved to “\(r.folder)”")
+        .frame(width: 520, height: 460)
+        .background(Theme.paper)
+        .task {
+            await loadHistory()
         }
-        return parts.isEmpty ? "Edited" : parts.joined(separator: " · ")
+        .onDisappear {
+            actionTask?.cancel()
+            actionTask = nil
+        }
     }
 
-    private func load() async {
-        do { revisions = try await engine.history(for: url) }
-        catch { self.error = error.localizedDescription }
+    private func loadHistory() async {
+        loading = true
+        loadError = nil
+        do {
+            revisions = try await engine.history(for: url)
+        } catch is CancellationError {
+            return
+        } catch {
+            loadError = error.localizedDescription
+        }
         loading = false
     }
 
-    private func restore(_ r: RevisionInfo) {
-        restoring = r.rev
-        Task {
+    private func restore(rev: Int) {
+        actionTask?.cancel()
+        restoringRev = rev
+        actionError = nil
+        actionTask = Task {
             do {
-                try await engine.restore(url, toRevision: r.rev)
-                onClose()
+                try await engine.restore(url, toRevision: rev)
+                guard !Task.isCancelled else { return }
+                dismiss()
+            } catch is CancellationError {
+                return
             } catch {
-                self.error = error.localizedDescription
-                restoring = nil
+                actionError = error.localizedDescription
             }
+            restoringRev = nil
         }
     }
 }
 
-/// Notations deleted from the library. Deleting only hides one; this brings it back.
 struct RecentlyDeletedView: View {
     let engine: SyncEngine
-    let onClose: () -> Void
 
+    @Environment(\.dismiss) private var dismiss
     @State private var docs: [RemoteDoc] = []
     @State private var loading = true
-    @State private var error = ""
-    @State private var restoring: UUID?
+    @State private var loadError: String?
+    @State private var actionError: String?
+    @State private var restoringID: UUID?
+    @State private var actionTask: Task<Void, Never>?
+
+    private static let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateStyle = .medium
+        f.timeStyle = .short
+        return f
+    }()
 
     var body: some View {
-        SheetCard(eyebrow: "Recently deleted",
-                  title: "Deleted notations",
-                  subtitle: "Nothing you delete is gone for good. Restore one and it returns to your library with its whole history.") {
-            LoadPanel(loading: loading, error: error, empty: docs.isEmpty ? "Nothing deleted." : nil) {
-                ScrollView {
-                    LazyVStack(spacing: 0) { ForEach(docs, id: \.id, content: row) }
-                }
-                .frame(height: 300)
-                .overlay(Rectangle().strokeBorder(Theme.ruleFaint, lineWidth: 1))
-            }
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("RECENTLY DELETED")
+                        .font(Theme.ui(10, weight: .medium))
+                        .tracking(2.0)
+                        .foregroundStyle(Theme.muted)
+                    Text("Every deleted notation is kept on the server and can be restored.")
+                        .font(Theme.display(14))
+                        .foregroundStyle(Theme.ink)
+                }
                 Spacer()
-                Button("Close", action: onClose).buttonStyle(OutlineButtonStyle())
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
             }
-            .padding(.top, 20)
+            .padding(20)
+
+            Rectangle().fill(Theme.ruleFaint).frame(height: 1)
+
+            if let actionError {
+                inlineErrorBanner(actionError) { self.actionError = nil }
+            }
+
+            if loading {
+                VStack(spacing: 10) {
+                    ProgressView()
+                    Text("Loading deleted notations…").font(Theme.ui(12)).foregroundStyle(Theme.muted)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let loadError {
+                VStack(spacing: 10) {
+                    Text(loadError)
+                        .font(Theme.ui(13))
+                        .foregroundStyle(Theme.danger)
+                        .multilineTextAlignment(.center)
+                    Button("Retry") {
+                        Task { await loadDeleted() }
+                    }
+                }
+                .padding(24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if docs.isEmpty {
+                Text("Nothing in Recently deleted.")
+                    .font(Theme.display(15))
+                    .foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List(docs, id: \.id) { doc in
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text(doc.name)
+                                    .font(Theme.devanagari(15, weight: .medium))
+                                    .foregroundStyle(Theme.ink)
+                                if doc.scope == .global {
+                                    Text("GLOBAL")
+                                        .font(Theme.ui(9, weight: .semibold))
+                                        .tracking(1.1)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(Theme.taalBg)
+                                        .foregroundStyle(Theme.muted)
+                                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                                }
+                            }
+                            HStack(spacing: 6) {
+                                if !doc.folder.isEmpty {
+                                    Text(doc.folder)
+                                }
+                                if let date = doc.updatedAt {
+                                    Text((doc.folder.isEmpty ? "" : "· ") + Self.dateFormatter.string(from: date))
+                                }
+                            }
+                            .font(Theme.ui(11))
+                            .foregroundStyle(Theme.muted)
+                        }
+
+                        Spacer()
+
+                        Button {
+                            undelete(doc)
+                        } label: {
+                            if restoringID == doc.id {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Text("Restore")
+                                    .font(Theme.ui(11.5, weight: .medium))
+                            }
+                        }
+                        .disabled(restoringID != nil)
+                    }
+                    .padding(.vertical, 6)
+                }
+                .listStyle(.inset)
+            }
         }
+        .frame(width: 520, height: 460)
+        .background(Theme.paper)
         .task {
-            do { docs = try await engine.deletedNotations() }
-            catch { self.error = error.localizedDescription }
-            loading = false
+            await loadDeleted()
+        }
+        .onDisappear {
+            actionTask?.cancel()
+            actionTask = nil
         }
     }
 
-    private func row(_ d: RemoteDoc) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(d.name).font(Theme.ui(12.5, weight: .medium)).foregroundStyle(Theme.ink)
-                Text([d.folder.isEmpty ? nil : d.folder,
-                      "deleted " + d.updatedAt.formatted(date: .abbreviated, time: .shortened)]
-                    .compactMap { $0 }.joined(separator: " · "))
-                    .font(Theme.ui(10.5)).foregroundStyle(Theme.muted)
-            }
-            Spacer()
-            Button(restoring == d.id ? "Restoring…" : "Restore") {
-                restoring = d.id
-                Task {
-                    do {
-                        try await engine.undelete(d)
-                        docs.removeAll { $0.id == d.id }
-                    } catch { self.error = error.localizedDescription }
-                    restoring = nil
-                }
-            }
-            .buttonStyle(OutlineButtonStyle())
-            .disabled(restoring != nil)
+    private func loadDeleted() async {
+        loading = true
+        loadError = nil
+        do {
+            docs = try await engine.deletedNotations()
+        } catch is CancellationError {
+            return
+        } catch {
+            loadError = error.localizedDescription
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.ruleFaint.opacity(0.6)).frame(height: 1) }
+        loading = false
     }
+
+    private func undelete(_ doc: RemoteDoc) {
+        actionTask?.cancel()
+        restoringID = doc.id
+        actionError = nil
+        actionTask = Task {
+            do {
+                try await engine.undelete(doc)
+                guard !Task.isCancelled else { return }
+                docs.removeAll { $0.id == doc.id }
+            } catch is CancellationError {
+                return
+            } catch {
+                actionError = error.localizedDescription
+            }
+            restoringID = nil
+        }
+    }
+}
+
+private func inlineErrorBanner(_ message: String, onDismiss: @escaping () -> Void) -> some View {
+    HStack(spacing: 10) {
+        Image(systemName: "exclamationmark.triangle.fill")
+            .foregroundStyle(Theme.danger)
+            .font(.system(size: 12))
+        Text(message)
+            .font(Theme.ui(12))
+            .foregroundStyle(Theme.ink)
+            .lineLimit(2)
+        Spacer()
+        Button(action: onDismiss) {
+            Image(systemName: "xmark")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Theme.muted)
+        }
+        .buttonStyle(.plain)
+    }
+    .padding(.horizontal, 16)
+    .padding(.vertical, 8)
+    .background(Theme.danger.opacity(0.10))
 }

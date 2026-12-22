@@ -1,560 +1,842 @@
-import Foundation
 import AVFoundation
+import Foundation
+import Observation
 
-/// Harmonium playback for a `Composition`.
-///
-/// No MIDI file is involved — pitch and timing come straight from the notation:
-/// each cell is one matra (`60 / bpm` seconds); space-separated tokens subdivide
-/// a matra equally; `s` / `-` sustain (extend) the previous note; empty cells are
-/// rests. Pitch is the swara's semitone offset from Sa, added to a user-chosen
-/// tonic. This mirrors the `tokenToMidi` / `buildEvents` reference converter.
-///
-/// Sound comes from `AVAudioUnitSampler` — bundled VSCO SoundFonts (strings,
-/// organ) or system General-MIDI voices (soft strings, reedy harmonium), picked
-/// by the user. Each note plays to its matra, ending a hair before the next note
-/// of the same pitch so repeated swaras re-articulate.
-@MainActor
-@Observable
-final class PlaybackEngine {
-    /// Where an instrument's samples come from.
-    enum Sound {
-        /// System General-MIDI program (melodic bank, MSB 0x79).
-        case gm(UInt8)
-        /// A bundled SoundFont resource name (without the `.sf2` extension).
-        case soundFont(String)
+/// Parses a single swara token into a MIDI note number relative to `tonic` (Sa).
+enum SwaraPitch {
+    private static let semitones: [Character: Int] = [
+        "S": 0, "s": 0,
+        "r": 1, "R": 2,
+        "g": 3, "G": 4,
+        "M": 5, "m": 5,
+        "P": 7, "p": 7,
+        "d": 8, "D": 9,
+        "n": 10, "N": 11,
+    ]
+
+    enum Kind: Sendable {
+        case note(UInt8)
+        case sustain
+        case rest
     }
 
-    /// Selectable melodic voice. The VSCO entries are real recorded samples
-    /// (Versilian Studios Chamber Orchestra 2 CE) bundled as compact SoundFonts;
-    /// the others fall back to the system GM bank.
-    enum Instrument: String, CaseIterable, Identifiable {
+    static func classify(_ raw: Substring, tonic: Int) -> Kind {
+        guard !raw.isEmpty else { return .rest }
+        if raw == "-" || raw == "s" { return .sustain }
+
+        var slice = raw
+        var octaveShift = 0
+        var tivra = false
+
+        while let first = slice.first, first == "." || first == "^" {
+            if first == "." { octaveShift -= 12 }
+            else if first == "^" { octaveShift += 12 }
+            slice = slice.dropFirst()
+        }
+        while let last = slice.last, last == "'" || last == "." || last == "^" {
+            if last == "'" { tivra = true }
+            else if last == "." { octaveShift -= 12 }
+            else if last == "^" { octaveShift += 12 }
+            slice = slice.dropLast()
+        }
+
+        guard let base = slice.first, let offset = semitones[base] else {
+            return .rest
+        }
+        let lower = slice.lowercased()
+        let validSpelling = slice.count == 1 || [
+            "sa", "re", "ri", "ga", "ma", "pa", "dha", "dh", "da", "ni", "ne",
+        ].contains(lower)
+        guard validSpelling else { return .rest }
+
+        let sharpAdjust = (tivra && (base == "M" || base == "m")) ? 1 : 0
+        let midi = tonic + offset + sharpAdjust + octaveShift
+        return .note(UInt8(clamping: midi))
+    }
+}
+
+/// Real-time melodic + metronome playback engine using Apple's native CoreAudio
+/// `AVAudioUnitSampler` (bundled `harmonium.sf2` default) and `AVAudioPlayerNode` metronome.
+@MainActor @Observable
+final class PlaybackEngine {
+    enum Instrument: String, CaseIterable, Identifiable, Sendable {
+        case sitar
         case vscoStrings
-        case vscoOrgan
-        case softStrings
         case harmonium
+        case vscoOrgan
 
         var id: String { rawValue }
-        var label: String {
+
+        var displayName: String {
             switch self {
-            case .vscoStrings: return "Strings (VSCO)"
-            case .vscoOrgan:   return "Organ (VSCO)"
-            case .softStrings: return "Soft strings"
+            case .sitar:       return "Sitar"
+            case .vscoStrings: return "Strings"
             case .harmonium:   return "Harmonium"
+            case .vscoOrgan:   return "Reed Organ"
             }
         }
-        var sound: Sound {
+
+        var sf2Name: String {
             switch self {
-            case .vscoStrings: return .soundFont("vsco-strings")
-            case .vscoOrgan:   return .soundFont("vsco-organ")
-            case .softStrings: return .gm(50)   // Synth Strings 1 — bowed, sustained
-            case .harmonium:   return .gm(20)   // Reed Organ — reedy, harmonium-like
+            case .sitar:       return "sitar"
+            case .vscoStrings: return "vsco-strings"
+            case .harmonium:   return "harmonium"
+            case .vscoOrgan:   return "vsco-organ"
             }
         }
-        /// Per-voice output boost in decibels — the GM voices (esp. soft strings)
-        /// are quiet, the VSCO SoundFonts are already loudness-normalized.
+
         var gainDB: Float {
             switch self {
-            case .vscoStrings: return 0
+            case .sitar:       return 6
+            case .vscoStrings: return 6
+            case .harmonium:   return 8
             case .vscoOrgan:   return 3
-            case .softStrings: return 10
-            case .harmonium:   return 6
             }
         }
     }
 
-    /// True while a piece is sounding.
-    var isPlaying = false
-    /// The matra cell currently sounding, for the visual cursor. `nil` when idle.
-    var current: CellLocation?
-    /// Index of the current performance row (which step is sounding), so the
-    /// now-playing screen can highlight the right row even when a line recurs.
-    var currentStep: Int?
-    /// MIDI note for Sa. Default 60 (C4). Selectable 55…67.
-    var tonicMidi: Int = 60
-    /// Tempo override in BPM. `nil` uses the score's own `bpm`.
-    var tempoOverride: Double?
-    /// Melodic voice. Change is applied to the live sampler via `reloadInstrument()`.
-    var instrument: Instrument = .softStrings
-    /// 0…1 level for the melodic voice (strings / harmonium / …).
-    var instrumentVolume: Double = 1.0
-    /// 0…1 level for the tabla theka.
-    var tablaVolume: Double = 1.0
-    /// Whether the tabla theka plays under the melody, locked to the same beat.
-    var tablaEnabled: Bool = false
-    /// Lead-in counter (3→2→1) shown before audio starts; `nil` when not counting.
-    var countdown: Int?
-    /// True while playback is paused at a playhead, ready to resume in place.
-    var isPaused = false
-
-    // MARK: Audio graph
-
-    private let engine = AVAudioEngine()
-    private let sampler = AVAudioUnitSampler()
-    /// Separate voice for the tabla theka so it keeps its own patch.
-    private let tablaSampler = AVAudioUnitSampler()
-    /// Per-voice submixers, so melody and tabla have independent volume.
-    private let melodyMix = AVAudioMixerNode()
-    private let tablaMix = AVAudioMixerNode()
-    private var soundLoaded = false
-    private var task: Task<Void, Never>?
-    private var countdownTask: Task<Void, Never>?
-
-    private static let velocity: UInt8 = 100
-    private static let channel: UInt8 = 0
-    /// Tempo used when the score carries no usable `bpm`, so Play always sounds.
-    static let defaultBPM: Double = 120
-    /// Gap (seconds) a note ends before the next note of the same pitch, so the
-    /// next one re-articulates and its note-on is never cancelled.
-    private static let rearticulationGap: Double = 0.02
-    /// Lead (seconds) applied to tabla strokes. 0 = exactly on the beat, in
-    /// sync with the melodic notes (both run off the same clock, so a 0 offset
-    /// is sample-accurate). Now that the bols are onset-aligned, no lead needed.
-    private static let tablaLead: Double = 0.0
-
-    // MARK: Playback model
-    //
-    // The piece is compiled once into a time-sorted `actions` list plus the
-    // note spans (for re-striking on resume). A single loop walks `actions`
-    // from a playhead offset; pause records the offset, resume restarts the
-    // loop from it. `origin` is the clock instant that maps to offset 0.
-
-    private enum Action {
-        case noteOn(UInt8)
-        case noteOff(UInt8)
-        case tabla(note: UInt8, velocity: UInt8)
-        case highlight(step: Int, loc: CellLocation)
-        case end
+    struct Cursor: Equatable, Sendable {
+        let section: Int
+        let line: Int
+        let cell: Int
     }
-    private let clock = ContinuousClock()
-    private var actions: [(time: Double, order: Int, action: Action)] = []
-    private var noteSpans: [(m: UInt8, start: Double, off: Double)] = []
-    private var totalDuration: Double = 0
-    private var origin: ContinuousClock.Instant?
-    /// Playhead in seconds, valid while paused (or as a resume point).
-    private var elapsed: Double = 0
-    /// The piece currently loaded, so timing tweaks can recompile in place.
-    private var loadedComposition: Composition?
-    /// BPM the current `actions` were compiled at, so a tempo change can map
-    /// the playhead by beat fraction rather than raw seconds.
-    private var currentBPM: Double = defaultBPM
-    /// Start time of each cell, keyed by (performance row, matra), so tapping a
-    /// grid cell can seek there.
-    private var seekPoints: [(step: Int, cell: Int, time: Double)] = []
+
+    static let defaultBPM: Double = 120
+    static let minBPM: Double = 20
+    static let maxBPM: Double = 300
+    static let tonicRange: ClosedRange<Int> = 55...67
+
+    // MARK: - Observable Transport State
+
+    private(set) var isPlaying: Bool = false
+    private(set) var isPaused: Bool = false
+    private(set) var countdown: Int? = nil
+    private(set) var current: Cursor? = nil
+    private(set) var currentStep: Int? = nil
+    private(set) var audioError: String? = nil
+
+    // MARK: - Reactive Settings
+
+    var instrument: Instrument = .sitar {
+        didSet {
+            if instrument != oldValue {
+                silenceAllNotes()
+                samplerLoaded = loadSamplerVoice(instrument)
+            }
+        }
+    }
+
+    var tonicMidi: Int = 61 {
+        didSet {
+            if tonicMidi != oldValue {
+                retuneDrone()
+                recompileInPlace()
+            }
+        }
+    }
+
+    var tempoOverride: Double? = nil {
+        didSet {
+            if tempoOverride != oldValue {
+                applyTempoChange(oldBPM: oldValue ?? scoreBPM)
+            }
+        }
+    }
+
+    var metronomeEnabled: Bool = true {
+        didSet {
+            if metronomeEnabled != oldValue {
+                recompileInPlace()
+            }
+        }
+    }
+
+    var instrumentVolume: Float = 0.85 {
+        didSet { applyVolumes() }
+    }
+
+    var metronomeVolume: Float = 0.70 {
+        didSet { applyVolumes() }
+    }
+
+    var droneEnabled: Bool = true {
+        didSet {
+            if droneEnabled != oldValue {
+                if droneEnabled && isPlaying {
+                    startDroneIfNeeded()
+                } else if !droneEnabled {
+                    stopDrone()
+                }
+            }
+        }
+    }
+
+    var droneVolume: Float = 0.32 {
+        didSet { applyVolumes() }
+    }
+
+    // MARK: - Native CoreAudio Graph & Background Scheduler
+
+    @ObservationIgnored private let engine = AVAudioEngine()
+    @ObservationIgnored private let melodySampler = AVAudioUnitSampler()
+    @ObservationIgnored private let melodyEQ = AVAudioUnitEQ(numberOfBands: 3)
+    @ObservationIgnored private let melodyReverb = AVAudioUnitReverb()
+    @ObservationIgnored private let metronomePlayer = AVAudioPlayerNode()
+    @ObservationIgnored private let metronomeBuffers = MetronomeBuffers()
+    @ObservationIgnored private let melodyMix = AVAudioMixerNode()
+    @ObservationIgnored private let metronomeMix = AVAudioMixerNode()
+    @ObservationIgnored private let droneMix = AVAudioMixerNode()
+    @ObservationIgnored private let dronePlayers = (0..<3).map { _ in AVAudioPlayerNode() }
+    @ObservationIgnored private let dronePitch = (0..<3).map { _ in AVAudioUnitVarispeed() }
+    @ObservationIgnored private var droneBuffer: AVAudioPCMBuffer?
+    @ObservationIgnored private var droneConnected = false
+    @ObservationIgnored private var graphBuilt = false
+    @ObservationIgnored private var samplerLoaded = false
+    @ObservationIgnored private var configObserver: NSObjectProtocol?
+
+    @ObservationIgnored private let midiQueue = DispatchQueue(
+        label: "com.harshagrawal.pancham.playback.midi",
+        qos: .userInteractive
+    )
+    @ObservationIgnored private var schedulerGeneration: UInt64 = 0
+    @ObservationIgnored private var activeTimer: DispatchSourceTimer?
+    @ObservationIgnored private var countdownTask: Task<Void, Never>?
+
+    @ObservationIgnored private weak var activeComposition: Composition?
+    @ObservationIgnored private var scoreBPM: Double = PlaybackEngine.defaultBPM
+    @ObservationIgnored private var compiled = CompiledTimeline()
+    @ObservationIgnored private var playbackStartHostTime: DispatchTime = .now()
+    @ObservationIgnored private var playbackStartOffset: Double = 0
+    @ObservationIgnored private var pausedOffset: Double = 0
+
+    var effectiveBPM: Double {
+        min(Self.maxBPM, max(Self.minBPM, tempoOverride ?? scoreBPM))
+    }
 
     init() {
-        engine.attach(sampler)
-        engine.attach(tablaSampler)
+        setupGraph()
+        configObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: engine,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleRouteChange()
+            }
+        }
+    }
+
+    deinit {
+        if let obs = configObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
+        activeTimer?.cancel()
+        engine.stop()
+    }
+
+    // MARK: - Audio Graph Setup
+
+    private func setupGraph() {
+        guard !graphBuilt else { return }
+        // De-box EQ + gentle air shelf + concert-hall stereo reverb on melody only (metronome stays dry).
+        let hp = melodyEQ.bands[0]
+        hp.filterType = .highPass
+        hp.frequency = 65
+        hp.bypass = false
+
+        let debox = melodyEQ.bands[1]
+        debox.filterType = .parametric
+        debox.frequency = 360
+        debox.bandwidth = 1.1
+        debox.gain = -3.5
+        debox.bypass = false
+
+        let air = melodyEQ.bands[2]
+        air.filterType = .highShelf
+        air.frequency = 4800
+        air.gain = 2.5
+        air.bypass = false
+
+        melodyReverb.loadFactoryPreset(.mediumHall2)
+        melodyReverb.wetDryMix = 24
+
+        engine.attach(melodySampler)
+        engine.attach(melodyEQ)
+        engine.attach(melodyReverb)
+        engine.attach(metronomePlayer)
         engine.attach(melodyMix)
-        engine.attach(tablaMix)
-        engine.connect(sampler, to: melodyMix, format: nil)
+        engine.attach(metronomeMix)
+        engine.attach(droneMix)
+
+        engine.connect(melodySampler, to: melodyEQ, format: nil)
+        engine.connect(melodyEQ, to: melodyReverb, format: nil)
+        engine.connect(melodyReverb, to: melodyMix, format: nil)
+        engine.connect(metronomePlayer, to: metronomeMix, format: metronomeBuffers.format)
         engine.connect(melodyMix, to: engine.mainMixerNode, format: nil)
-        engine.connect(tablaSampler, to: tablaMix, format: nil)
-        engine.connect(tablaMix, to: engine.mainMixerNode, format: nil)
-    }
+        engine.connect(metronomeMix, to: engine.mainMixerNode, format: nil)
+        engine.connect(droneMix, to: engine.mainMixerNode, format: nil)
 
-    /// Effective tempo for the given score under the current override. Falls
-    /// back to `defaultBPM` when neither the override nor the score gives a
-    /// positive tempo (empty, "0", or non-numeric `bpm`), so Play is never a
-    /// silent no-op.
-    func effectiveBPM(for composition: Composition) -> Double {
-        if let o = tempoOverride, o > 0 { return o }
-        if let b = Double(composition.bpm), b > 0 { return b }
-        return Self.defaultBPM
-    }
-
-    // MARK: Transport
-
-    /// Compile the piece into the time-sorted `actions` list and note spans.
-    /// Each note plays to its matra, ending a hair before the next note of the
-    /// same pitch so repeated swaras re-articulate. Order at a shared instant:
-    /// note-off (0), tabla (2), note-on (3), highlight (4), end (5).
-    private func compile(_ composition: Composition, bpm: Double) {
-        let timeline = Self.buildTimeline(for: composition, tonic: tonicMidi, bpm: bpm)
-        var acts: [(time: Double, order: Int, action: Action)] = []
-        var spans: [(m: UInt8, start: Double, off: Double)] = []
-        let notes = timeline.notes
-        for i in notes.indices {
-            let n = notes[i]
-            let m = UInt8(clamping: n.midi)
-            var off = n.start + n.dur
-            // End a hair before the NEXT note of the same pitch. Without this, a
-            // note-off landing at the exact instant of the next identical note-on
-            // can cancel it (and float rounding could reorder the two) — and even
-            // when it sounds, consecutive same pitches blur. The gap fixes both.
-            for j in (i + 1)..<notes.count where notes[j].midi == n.midi {
-                off = min(off, notes[j].start - Self.rearticulationGap)
-                break
-            }
-            off = max(off, n.start + 0.01)   // keep it positive
-            acts.append((n.start, 3, .noteOn(m)))
-            acts.append((off, 0, .noteOff(m)))
-            spans.append((m, n.start, off))
-        }
-        for c in timeline.cells {
-            acts.append((c.start, 4, .highlight(step: c.step, loc: c.loc)))
-        }
-
-        // Tabla theka: one bol per matra, cycling the taal's pattern across the
-        // whole piece on the same clock — so it locks to tempo and pause/resume
-        // for free. Sam (cycle head) hits a touch harder.
-        // Theka only plays for a taal we actually support (Teentaal for now),
-        // so a notation can't be played to a mismatched taal.
-        if tablaEnabled && composition.taal.hasTheka {
-            let beat = 60.0 / bpm
-            let matras = composition.matras
-            let pattern = Theka.pattern(for: composition.taal)
-            let slots = Int((timeline.total / beat).rounded())
-            let tuned = UInt8(clamping: tonicMidi)
-            for k in 0..<slots where !pattern.isEmpty {
-                let bol = pattern[k % min(matras, pattern.count)]
-                let vel: UInt8 = (k % matras == 0) ? 127 : 110
-                let t = max(0, Double(k) * beat - Self.tablaLead - bol.extraLead)
-                for stroke in bol.strokes {
-                    let note: UInt8
-                    switch stroke {
-                    case .fixed(let key): note = key
-                    case .tuned:          note = tuned
-                    }
-                    acts.append((t, 2, .tabla(note: note, velocity: vel)))
-                }
-            }
-        }
-
-        acts.append((timeline.total, 5, .end))
-        acts.sort { ($0.time, $0.order) < ($1.time, $1.order) }
-        actions = acts
-        noteSpans = spans
-        totalDuration = timeline.total
-        currentBPM = bpm
-        seekPoints = timeline.cells.map { (step: $0.step, cell: $0.loc.cell, time: $0.start) }
-    }
-
-    /// Jump to the cell tapped in the now-playing grid (its performance row +
-    /// matra) and play from there. Used to resume from a chosen point.
-    func seek(step: Int, cell: Int) {
-        guard let point = seekPoints.first(where: { $0.step == step && $0.cell == cell }) else { return }
-        countdownTask?.cancel(); countdownTask = nil
-        task?.cancel(); task = nil
-        silence()
-        elapsed = min(point.time, totalDuration)
-        runLoop(from: elapsed)
-    }
-
-    func play(_ composition: Composition) {
-        stop()
-        let bpm = effectiveBPM(for: composition)
-        guard bpm > 0 else { return }
-        compile(composition, bpm: bpm)
-        guard totalDuration > 0 else { return }
-        loadedComposition = composition
-        loadSoundIfNeeded()
         applyVolumes()
-        elapsed = 0
-        runLoop(from: 0)
+        graphBuilt = true
     }
 
-    /// Apply the per-voice volumes to their submixers (linear 0…1). Safe anytime.
-    func applyVolumes() {
-        melodyMix.outputVolume = Float(max(0, min(1, instrumentVolume)))
-        tablaMix.outputVolume = Float(max(0, min(1, tablaVolume)))
+    private func connectDroneIfNeeded() {
+        guard !droneConnected else { return }
+        if droneBuffer == nil {
+            droneBuffer = TunerEngine.synthesizeSeamlessTanpuraBuffer()
+        }
+        guard let buf = droneBuffer else { return }
+        for i in 0..<3 {
+            engine.attach(dronePlayers[i])
+            engine.attach(dronePitch[i])
+            engine.connect(dronePlayers[i], to: dronePitch[i], format: buf.format)
+            engine.connect(dronePitch[i], to: droneMix, format: buf.format)
+        }
+        droneConnected = true
     }
 
-    /// All-notes-off on both voices.
-    private func silence() {
-        sampler.sendController(123, withValue: 0, onChannel: Self.channel)
-        tablaSampler.sendController(123, withValue: 0, onChannel: 0)
+    private func startDroneIfNeeded() {
+        guard droneEnabled else { return }
+        connectDroneIfNeeded()
+        guard let buf = droneBuffer, engine.isRunning else { return }
+        let offsets = [-5, 0, -12] // mandra Pa, madhya Sa, mandra Sa
+        let gains: [Float] = [0.55, 1.0, 0.70]
+        let nativeHz = 138.307
+        for i in 0..<3 {
+            let targetHz = 440.0 * pow(2.0, Double(tonicMidi + offsets[i] - 69) / 12.0)
+            dronePitch[i].rate = Float(targetHz / nativeHz)
+            dronePlayers[i].volume = gains[i]
+            if !dronePlayers[i].isPlaying {
+                dronePlayers[i].scheduleBuffer(buf, at: nil, options: .loops, completionHandler: nil)
+                dronePlayers[i].play()
+            }
+        }
     }
 
-    /// Drive the action loop from `offset` seconds. Notes that should already
-    /// be sounding at `offset` (i.e. a resume mid-note) are re-struck first.
-    private func runLoop(from offset: Double) {
+    private func retuneDrone() {
+        guard droneConnected else { return }
+        let offsets = [-5, 0, -12]
+        let nativeHz = 138.307
+        for i in 0..<3 {
+            let targetHz = 440.0 * pow(2.0, Double(tonicMidi + offsets[i] - 69) / 12.0)
+            dronePitch[i].rate = Float(targetHz / nativeHz)
+        }
+    }
+
+    private func stopDrone() {
+        for p in dronePlayers where p.isPlaying {
+            p.stop()
+        }
+    }
+
+    private func ensureEngineRunning() -> Bool {
+        setupGraph()
+        if droneEnabled {
+            connectDroneIfNeeded()
+        }
+        if !engine.isRunning {
+            do {
+                try engine.start()
+            } catch {
+                audioError = "Audio output failed to start: \(error.localizedDescription)"
+                return false
+            }
+        }
+        if !samplerLoaded {
+            samplerLoaded = loadSamplerVoice(instrument)
+        }
+        if !metronomePlayer.isPlaying {
+            metronomePlayer.play()
+        }
+        if droneEnabled {
+            startDroneIfNeeded()
+        }
+        audioError = nil
+        return true
+    }
+
+    private func loadSamplerVoice(_ inst: Instrument) -> Bool {
+        melodySampler.overallGain = inst.gainDB
+        if let url = Bundle.main.url(forResource: inst.sf2Name, withExtension: "sf2") {
+            do {
+                try melodySampler.loadSoundBankInstrument(
+                    at: url, program: 0,
+                    bankMSB: UInt8(kAUSampler_DefaultMelodicBankMSB),
+                    bankLSB: UInt8(kAUSampler_DefaultBankLSB)
+                )
+                return true
+            } catch {}
+        }
+        // Fallback to Apple GM Reed Organ if SoundFont missing
+        let gmURL = URL(fileURLWithPath: "/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls")
         do {
-            if !engine.isRunning { try engine.start() }
+            try melodySampler.loadSoundBankInstrument(
+                at: gmURL, program: 20,
+                bankMSB: UInt8(kAUSampler_DefaultMelodicBankMSB),
+                bankLSB: UInt8(kAUSampler_DefaultBankLSB)
+            )
+            return true
         } catch {
+            audioError = "Couldn't load instrument soundbank."
+            return false
+        }
+    }
+
+    private func applyVolumes() {
+        melodyMix.outputVolume = instrumentVolume
+        metronomeMix.outputVolume = metronomeVolume
+        droneMix.outputVolume = droneVolume
+    }
+
+    private func handleRouteChange() {
+        samplerLoaded = false
+        guard isPlaying, !isPaused else { return }
+        let resumeAt = currentPlaybackOffset()
+        cancelScheduler()
+        if ensureEngineRunning() {
+            startScheduler(from: resumeAt)
+        }
+    }
+
+    // MARK: - Transport Controls
+
+    func play(_ composition: Composition, withCountdown: Bool = true) {
+        stop()
+        activeComposition = composition
+        scoreBPM = Self.parseBPM(composition.bpm) ?? Self.defaultBPM
+        compiled = Self.compile(
+            composition: composition,
+            bpm: effectiveBPM,
+            tonic: tonicMidi,
+            metronomeEnabled: metronomeEnabled
+        )
+        guard compiled.totalDuration > 0 else { return }
+        guard ensureEngineRunning() else { return }
+
+        pausedOffset = 0
+        isPaused = false
+        isPlaying = true
+
+        if withCountdown {
+            startCountdown(from: 0)
+        } else {
+            startScheduler(from: 0)
+        }
+    }
+
+    func pause() {
+        if countdown != nil {
+            countdownTask?.cancel()
+            countdownTask = nil
+            countdown = nil
+            stopDrone()
+            isPaused = true
+            isPlaying = false
             return
         }
-        isPlaying = true
-        isPaused = false
-        // Re-strike notes that should already be sounding at the resume point.
-        for span in noteSpans where span.start <= offset && offset < span.off {
-            sampler.startNote(span.m, withVelocity: Self.velocity, onChannel: Self.channel)
-        }
-        let startInstant = clock.now.advanced(by: .seconds(-offset))
-        origin = startInstant
-        let acts = actions
-        task = Task { @MainActor [weak self] in
-            guard let self else { return }
-            for step in acts where step.time >= offset {
-                let deadline = startInstant.advanced(by: .seconds(step.time))
-                try? await self.clock.sleep(until: deadline, tolerance: nil)
-                if Task.isCancelled { return }
-                switch step.action {
-                case .noteOn(let m):
-                    self.sampler.startNote(m, withVelocity: Self.velocity, onChannel: Self.channel)
-                case .noteOff(let m):
-                    self.sampler.stopNote(m, onChannel: Self.channel)
-                case .tabla(let note, let velocity):
-                    self.tablaSampler.startNote(note, withVelocity: velocity, onChannel: 0)
-                case .highlight(let step, let loc):
-                    self.currentStep = step
-                    self.current = loc
-                case .end:
-                    break
-                }
-            }
-            self.finish()
-        }
-    }
-
-    /// Pause at the current playhead, silencing held notes but keeping the
-    /// cursor where it is so `resume()` can pick up in place.
-    func pause() {
         guard isPlaying, !isPaused else { return }
-        if let origin {
-            elapsed = min(max(0, seconds(origin.duration(to: clock.now))), totalDuration)
-        }
-        task?.cancel()
-        task = nil
-        silence()
+        pausedOffset = currentPlaybackOffset()
+        cancelScheduler()
+        silenceAllNotes()
+        stopDrone()
         isPlaying = false
         isPaused = true
     }
 
-    /// Resume from the paused playhead.
     func resume() {
-        guard isPaused else { return }
-        runLoop(from: elapsed)
-    }
-
-    /// Recompile timing in place (e.g. the sustain slider moved) and continue
-    /// from the current playhead, so a live tweak doesn't jump back to the top.
-    func recompileInPlace() {
-        guard let comp = loadedComposition, isPlaying || isPaused else { return }
-        let wasPlaying = isPlaying
-        let pos: Double = {
-            if isPlaying, let origin {
-                return min(seconds(origin.duration(to: clock.now)), totalDuration)
-            }
-            return elapsed
-        }()
-        task?.cancel()
-        task = nil
-        silence()
-        compile(comp, bpm: effectiveBPM(for: comp))
-        elapsed = min(pos, totalDuration)
-        if wasPlaying {
-            runLoop(from: elapsed)
-        } else {
-            isPaused = true
-            isPlaying = false
-        }
-    }
-
-    /// Recompile after a tempo change and continue from the same *musical*
-    /// position — the playhead is mapped by beat fraction, so speeding up or
-    /// slowing down keeps you on the same matra rather than the same second.
-    func applyTempoChange() {
-        guard let comp = loadedComposition, isPlaying || isPaused else { return }
-        let wasPlaying = isPlaying
-        let oldBeat = 60.0 / currentBPM
-        let posSeconds: Double = {
-            if isPlaying, let origin {
-                return min(seconds(origin.duration(to: clock.now)), totalDuration)
-            }
-            return elapsed
-        }()
-        let beatFraction = oldBeat > 0 ? posSeconds / oldBeat : 0
-        task?.cancel()
-        task = nil
-        silence()
-        compile(comp, bpm: effectiveBPM(for: comp))
-        let newBeat = 60.0 / currentBPM
-        elapsed = min(beatFraction * newBeat, totalDuration)
-        if wasPlaying {
-            runLoop(from: elapsed)
-        } else {
-            isPaused = true
-            isPlaying = false
-        }
-    }
-
-    private func finish() {
-        isPlaying = false
+        guard isPaused, let comp = activeComposition else { return }
+        compiled = Self.compile(
+            composition: comp,
+            bpm: effectiveBPM,
+            tonic: tonicMidi,
+            metronomeEnabled: metronomeEnabled
+        )
+        guard ensureEngineRunning() else { return }
         isPaused = false
-        current = nil
-        currentStep = nil
-        elapsed = 0
-        origin = nil
+        isPlaying = true
+        startScheduler(from: pausedOffset)
     }
 
-    /// Seconds in a `Duration`, for measuring the playhead off the clock.
-    private func seconds(_ d: Duration) -> Double {
-        let c = d.components
-        return Double(c.seconds) + Double(c.attoseconds) / 1e18
-    }
-
-    /// Show a soft 3→2→1 lead-in, then start playing. Used by the now-playing
-    /// screen so the player has a beat to get ready before the first matra.
-    func performWithCountdown(_ composition: Composition) {
-        stop()
-        let start = 3
-        countdown = start
-        countdownTask = Task { @MainActor [weak self] in
-            let clock = ContinuousClock()
-            for n in stride(from: start, through: 1, by: -1) {
-                guard let self, !Task.isCancelled else { return }
-                self.countdown = n
-                try? await clock.sleep(until: clock.now.advanced(by: .seconds(0.7)),
-                                       tolerance: nil)
-                if Task.isCancelled { return }
-            }
-            guard let self, !Task.isCancelled else { return }
-            self.countdown = nil
-            self.countdownTask = nil
-            self.play(composition)
+    func togglePause(composition: Composition) {
+        if countdown != nil || isPlaying {
+            pause()
+        } else if isPaused {
+            resume()
+        } else {
+            play(composition, withCountdown: true)
         }
+    }
+
+    func restart(_ composition: Composition) {
+        play(composition, withCountdown: true)
+    }
+
+    func seek(stepIndex: Int, cell: Int) {
+        guard let comp = activeComposition else { return }
+        compiled = Self.compile(
+            composition: comp,
+            bpm: effectiveBPM,
+            tonic: tonicMidi,
+            metronomeEnabled: metronomeEnabled
+        )
+        guard let targetTime = compiled.timeFor(stepIndex: stepIndex, cell: cell) else { return }
+        countdownTask?.cancel()
+        countdownTask = nil
+        countdown = nil
+        cancelScheduler()
+        silenceAllNotes()
+        guard ensureEngineRunning() else { return }
+        pausedOffset = targetTime
+        isPaused = false
+        isPlaying = true
+        startScheduler(from: targetTime)
     }
 
     func stop() {
         countdownTask?.cancel()
         countdownTask = nil
-        task?.cancel()
-        task = nil
         countdown = nil
-        silence()
+        cancelScheduler()
+        silenceAllNotes()
+        stopDrone()
+        if metronomePlayer.isPlaying {
+            metronomePlayer.stop()
+        }
+        if engine.isRunning {
+            engine.pause()
+        }
         isPlaying = false
         isPaused = false
-        elapsed = 0
-        origin = nil
         current = nil
         currentStep = nil
+        pausedOffset = 0
     }
 
-    // MARK: Sound bank
+    // MARK: - Live Recompile & Tempo Mapping
 
-    private func loadSoundIfNeeded() {
-        guard !soundLoaded else { return }
-        soundLoaded = true
-        loadInstrumentSound()
-        // Boost the tabla to sit alongside the (gain-boosted) melodic voices —
-        // without it the theka is buried under e.g. soft strings (+10 dB).
-        tablaSampler.overallGain = 6
-        // Real bols: bundled tabla.sf2 (CC0 mmiron pack). Dry strokes sit on
-        // fixed keys; the ringing dayan has a wide zone so playing Sa tunes it.
-        if let sf2 = Bundle.main.url(forResource: "tabla", withExtension: "sf2") {
-            try? tablaSampler.loadSoundBankInstrument(at: sf2, program: 0,
-                                                      bankMSB: 0x79, bankLSB: 0)
-        } else {
-            // Fallback: GM Melodic Tom so the theka still ticks.
-            let dls = URL(fileURLWithPath:
-                "/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls")
-            try? tablaSampler.loadSoundBankInstrument(at: dls, program: 117,
-                                                      bankMSB: 0x79, bankLSB: 0)
+    private func recompileInPlace() {
+        guard let comp = activeComposition else { return }
+        let playingNow = isPlaying && countdown == nil
+        let offset = playingNow ? currentPlaybackOffset() : pausedOffset
+        compiled = Self.compile(
+            composition: comp,
+            bpm: effectiveBPM,
+            tonic: tonicMidi,
+            metronomeEnabled: metronomeEnabled
+        )
+        if playingNow {
+            cancelScheduler()
+            silenceAllNotes()
+            startScheduler(from: min(offset, compiled.totalDuration))
         }
     }
 
-    /// Swap the live sampler to the current `instrument`. No-op until the bank
-    /// is first loaded (the initial `loadSoundIfNeeded` picks it up).
-    func reloadInstrument() {
-        guard soundLoaded else { return }
-        loadInstrumentSound()
-    }
+    private func applyTempoChange(oldBPM: Double) {
+        guard let comp = activeComposition else { return }
+        let newBPM = effectiveBPM
+        let ratio = oldBPM / max(1, newBPM)
+        let playingNow = isPlaying && countdown == nil
+        let oldOffset = playingNow ? currentPlaybackOffset() : pausedOffset
+        let newOffset = oldOffset * ratio
 
-    /// Load the current instrument's samples into the sampler — a bundled
-    /// SoundFont for the VSCO voices, else the system GM bank. Melodic bank
-    /// select is MSB 0x79, LSB 0x00 in both cases; bundled SoundFonts carry a
-    /// single preset at program 0.
-    private func loadInstrumentSound() {
-        sampler.overallGain = instrument.gainDB
-        let melodicMSB: UInt8 = 0x79
-        switch instrument.sound {
-        case .gm(let program):
-            let dls = URL(fileURLWithPath:
-                "/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls")
-            try? sampler.loadSoundBankInstrument(at: dls, program: program,
-                                                 bankMSB: melodicMSB, bankLSB: 0)
-        case .soundFont(let resource):
-            guard let url = Bundle.main.url(forResource: resource, withExtension: "sf2") else { return }
-            try? sampler.loadSoundBankInstrument(at: url, program: 0,
-                                                 bankMSB: melodicMSB, bankLSB: 0)
+        compiled = Self.compile(
+            composition: comp,
+            bpm: newBPM,
+            tonic: tonicMidi,
+            metronomeEnabled: metronomeEnabled
+        )
+        pausedOffset = min(newOffset, compiled.totalDuration)
+        if playingNow {
+            cancelScheduler()
+            silenceAllNotes()
+            startScheduler(from: pausedOffset)
         }
     }
 
-    // MARK: Timeline
+    // MARK: - Countdown & Dedicated Background Scheduler
 
-    struct NoteEvent { var midi: Int; var start: Double; var dur: Double }
-    struct CellStep  { var loc: CellLocation; var step: Int; var start: Double }
-    struct Timeline  { var notes: [NoteEvent]; var cells: [CellStep]; var total: Double }
+    private func startCountdown(from offset: Double) {
+        countdownTask?.cancel()
+        let player = metronomePlayer
+        let bufs = metronomeBuffers
+        let useMetro = metronomeEnabled
+        countdownTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            for n in [3, 2, 1] {
+                self.countdown = n
+                if useMetro && player.isPlaying {
+                    player.scheduleBuffer(bufs.buffer(for: n == 1 ? .sam : .matra), at: nil, options: .interrupts, completionHandler: nil)
+                }
+                do {
+                    try await Task.sleep(for: .milliseconds(700))
+                } catch {
+                    self.countdown = nil
+                    return
+                }
+                if Task.isCancelled {
+                    self.countdown = nil
+                    return
+                }
+            }
+            self.countdown = nil
+            self.startScheduler(from: offset)
+        }
+    }
 
-    /// Walk the performance rows (the plan for structured forms, else every line
-    /// once) into a timed event list plus a per-cell highlight schedule. A row
-    /// may repeat and the same source line may recur (mukhda returns); every
-    /// cell is tagged with its row index so the now-playing screen highlights
-    /// the right row. Each play-through advances the clock by one avartan.
-    static func buildTimeline(for composition: Composition, tonic: Int, bpm: Double) -> Timeline {
-        let beat = 60 / bpm
-        var notes: [NoteEvent] = []
-        var cells: [CellStep] = []
-        var t = 0.0
+    private func currentPlaybackOffset() -> Double {
+        let elapsedNs = DispatchTime.now().uptimeNanoseconds &- playbackStartHostTime.uptimeNanoseconds
+        return max(0, playbackStartOffset + Double(elapsedNs) / 1_000_000_000.0)
+    }
 
-        for (unitIdx, unit) in composition.performanceUnits().enumerated() {
+    private func cancelScheduler() {
+        schedulerGeneration &+= 1
+        let timer = activeTimer
+        activeTimer = nil
+        midiQueue.async {
+            timer?.cancel()
+        }
+    }
+
+    private func silenceAllNotes() {
+        let mSampler = melodySampler
+        midiQueue.async {
+            for note: UInt8 in 0...127 {
+                mSampler.stopNote(note, onChannel: 0)
+            }
+        }
+    }
+
+    private func startScheduler(from offset: Double) {
+        cancelScheduler()
+        let gen = schedulerGeneration
+        let timeline = compiled
+        let startHost = DispatchTime.now()
+        playbackStartHostTime = startHost
+        playbackStartOffset = offset
+
+        let mSampler = melodySampler
+        let mPlayer = metronomePlayer
+        let mBufs = metronomeBuffers
+
+        let midNotes: [UInt8] = timeline.spans
+            .filter { $0.start < offset && offset < $0.end }
+            .map(\.pitch)
+
+        let events = timeline.events.filter { $0.time >= offset }
+        let totalDur = timeline.totalDuration
+
+        midiQueue.async { [weak self] in
+            for pitch in midNotes {
+                mSampler.startNote(pitch, withVelocity: 96, onChannel: 0)
+            }
+
+            var index = 0
+            let timer = DispatchSource.makeTimerSource(flags: .strict, queue: self?.midiQueue)
+            timer.schedule(deadline: .now(), repeating: .milliseconds(4), leeway: .milliseconds(1))
+
+            timer.setEventHandler { [weak self] in
+                guard let self else {
+                    timer.cancel()
+                    return
+                }
+                let elapsedNs = DispatchTime.now().uptimeNanoseconds &- startHost.uptimeNanoseconds
+                let nowOffset = offset + Double(elapsedNs) / 1_000_000_000.0
+
+                var latestCursor: (Cursor, Int)? = nil
+                while index < events.count && events[index].time <= nowOffset {
+                    let ev = events[index]
+                    index += 1
+                    switch ev.action {
+                    case .noteOn(let pitch, let vel):
+                        mSampler.startNote(pitch, withVelocity: vel, onChannel: 0)
+                    case .noteOff(let pitch):
+                        mSampler.stopNote(pitch, onChannel: 0)
+                    case .metronome(let beat):
+                        mPlayer.scheduleBuffer(mBufs.buffer(for: beat), at: nil, options: .interrupts, completionHandler: nil)
+                    case .highlight(let cursor, let step):
+                        latestCursor = (cursor, step)
+                    }
+                }
+
+                if let (cursor, step) = latestCursor {
+                    Task { @MainActor [weak self] in
+                        guard let self, self.schedulerGeneration == gen else { return }
+                        if self.current != cursor { self.current = cursor }
+                        if self.currentStep != step { self.currentStep = step }
+                    }
+                }
+
+                if index >= events.count && nowOffset >= totalDur {
+                    timer.cancel()
+                    Task { @MainActor [weak self] in
+                        guard let self, self.schedulerGeneration == gen else { return }
+                        self.finishPlayback()
+                    }
+                }
+            }
+
+            Task { @MainActor [weak self] in
+                guard let self, self.schedulerGeneration == gen else {
+                    timer.cancel()
+                    return
+                }
+                self.activeTimer = timer
+            }
+            timer.resume()
+        }
+    }
+
+    private func finishPlayback() {
+        activeTimer = nil
+        silenceAllNotes()
+        stopDrone()
+        if metronomePlayer.isPlaying {
+            metronomePlayer.stop()
+        }
+        if engine.isRunning {
+            engine.pause()
+        }
+        isPlaying = false
+        isPaused = false
+        current = nil
+        currentStep = nil
+        pausedOffset = 0
+    }
+
+    // MARK: - Timeline Compilation
+
+    struct NoteSpan: Sendable {
+        let pitch: UInt8
+        let start: Double
+        let end: Double
+    }
+
+    enum ScheduledAction: Sendable {
+        case noteOn(UInt8, UInt8)
+        case noteOff(UInt8)
+        case metronome(MetronomeBeat)
+        case highlight(Cursor, Int)
+    }
+
+    struct ScheduledEvent: Sendable {
+        let time: Double
+        let order: Int
+        let action: ScheduledAction
+    }
+
+    struct CompiledTimeline: Sendable {
+        var events: [ScheduledEvent] = []
+        var spans: [NoteSpan] = []
+        var totalDuration: Double = 0
+        var cellStartTimes: [String: Double] = [:]
+
+        func timeFor(stepIndex: Int, cell: Int) -> Double? {
+            cellStartTimes["\(stepIndex):\(cell)"]
+        }
+    }
+
+    nonisolated static func parseBPM(_ raw: String) -> Double? {
+        let digits = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let v = Double(digits), v > 0 else { return nil }
+        return min(maxBPM, max(minBPM, v))
+    }
+
+    static func compile(
+        composition: Composition,
+        bpm: Double,
+        tonic: Int,
+        metronomeEnabled: Bool
+    ) -> CompiledTimeline {
+        let beatDur = 60.0 / max(1, bpm)
+        let units = composition.performanceUnits()
+        let markers = composition.taal.markers
+
+        var notes: [(pitch: UInt8, start: Double, dur: Double)] = []
+        var events: [ScheduledEvent] = []
+        var cellStartTimes: [String: Double] = [:]
+        var cursorTime: Double = 0
+        var lastNoteIndex: Int? = nil
+
+        for unit in units {
             guard composition.sections.indices.contains(unit.section),
                   composition.sections[unit.section].lines.indices.contains(unit.line) else { continue }
             let line = composition.sections[unit.section].lines[unit.line]
-            for (ci, box) in line.cells.enumerated() {
-                cells.append(CellStep(loc: CellLocation(section: unit.section, line: unit.line, cell: ci),
-                                      step: unitIdx, start: t))
-                let subs = box.text
-                    .split(whereSeparator: { $0.isWhitespace })
-                    .map(String.init)
-                let subDur = beat / Double(max(subs.count, 1))
-                for (j, tok) in subs.enumerated() {
-                    let start = t + Double(j) * subDur
-                    switch SwaraPitch.pitch(of: tok, tonic: tonic) {
-                    case .sustain:
-                        if !notes.isEmpty { notes[notes.count - 1].dur += subDur }
-                    case .note(let m):
-                        notes.append(NoteEvent(midi: m, start: start, dur: subDur))
-                    case .rest:
-                        break
+            let cellCount = line.cells.count
+
+            for ci in 0..<cellCount {
+                let cellStart = cursorTime
+                let key = "\(unit.stepIndex):\(ci)"
+                if cellStartTimes[key] == nil {
+                    cellStartTimes[key] = cellStart
+                }
+
+                events.append(ScheduledEvent(
+                    time: cellStart,
+                    order: 1,
+                    action: .highlight(Cursor(section: unit.section, line: unit.line, cell: ci), unit.stepIndex)
+                ))
+
+                if metronomeEnabled {
+                    let marker = ci < markers.count ? markers[ci] : ""
+                    events.append(ScheduledEvent(
+                        time: cellStart,
+                        order: 2,
+                        action: .metronome(MetronomeBeat.classify(marker: marker))
+                    ))
+                }
+
+                let text = line.cells[ci].text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if text.isEmpty {
+                    lastNoteIndex = nil
+                } else {
+                    let tokens = text.split(whereSeparator: { $0.isWhitespace })
+                    let subDur = beatDur / Double(max(1, tokens.count))
+                    for (ti, tok) in tokens.enumerated() {
+                        let tStart = cellStart + Double(ti) * subDur
+                        switch SwaraPitch.classify(tok, tonic: tonic) {
+                        case .note(let pitch):
+                            notes.append((pitch: pitch, start: tStart, dur: subDur))
+                            lastNoteIndex = notes.count - 1
+                        case .sustain:
+                            if let idx = lastNoteIndex {
+                                notes[idx].dur += subDur
+                            }
+                        case .rest:
+                            lastNoteIndex = nil
+                        }
                     }
                 }
-                t += beat
+                cursorTime += beatDur
             }
         }
-        return Timeline(notes: notes, cells: cells, total: t)
-    }
-}
 
-/// Maps a DSL token to a pitch. Independent of the glyph rendering in
-/// `SwaraParser` so audio semantics stay self-contained; mirrors the reference
-/// `tokenToMidi`. Octave prefixes stack (`.` = −12, `^` = +12); trailing `'`
-/// is tivra (+1). `s` / `-` sustain; unknown/empty is a rest.
-enum SwaraPitch {
-    enum Result { case note(Int), sustain, rest }
+        // Convert note spans to noteOn/noteOff with a 20ms re-articulation gap before repeated pitches.
+        var spans: [NoteSpan] = []
+        spans.reserveCapacity(notes.count)
+        for i in notes.indices {
+            let n = notes[i]
+            var end = n.start + n.dur
+            if i + 1 < notes.count, notes[i + 1].pitch == n.pitch {
+                let nextStart = notes[i + 1].start
+                if nextStart - end < 0.020 {
+                    end = max(n.start + 0.015, nextStart - 0.020)
+                }
+            }
+            spans.append(NoteSpan(pitch: n.pitch, start: n.start, end: end))
+            events.append(ScheduledEvent(time: n.start, order: 3, action: .noteOn(n.pitch, 96)))
+            events.append(ScheduledEvent(time: end, order: 0, action: .noteOff(n.pitch)))
+        }
 
-    /// Semitone offset from Sa for each base letter. Lowercase r/g/d/n are komal;
-    /// lowercase s/p/m are shudh (Sa/Pa/Ma have no komal), matching `SwaraMap`'s
-    /// glyphs so anything that renders as a note also plays. (A bare "s" is
-    /// caught as sustain before this map is consulted.)
-    static let offset: [Character: Int] = [
-        "S": 0, "s": 0, "r": 1, "R": 2, "g": 3, "G": 4, "M": 5, "m": 5,
-        "P": 7, "p": 7, "d": 8, "D": 9, "n": 10, "N": 11,
-    ]
+        events.sort {
+            if $0.time != $1.time { return $0.time < $1.time }
+            return $0.order < $1.order
+        }
 
-    static func pitch(of raw: String, tonic: Int) -> Result {
-        var tok = raw
-        // Sustain is checked before any octave/tivra stripping.
-        if tok == "s" || tok == "-" { return .sustain }
-
-        var oct = 0
-        while tok.first == "." { oct -= 12; tok.removeFirst() }
-        while tok.first == "^" { oct += 12; tok.removeFirst() }
-
-        var tivra = false
-        if tok.hasSuffix("'") { tivra = true; tok.removeLast() }
-
-        guard let base = tok.first, let semis = offset[base] else { return .rest }
-        return .note(tonic + semis + (tivra ? 1 : 0) + oct)
+        return CompiledTimeline(
+            events: events,
+            spans: spans,
+            totalDuration: cursorTime,
+            cellStartTimes: cellStartTimes
+        )
     }
 }

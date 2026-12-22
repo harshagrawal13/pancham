@@ -1,67 +1,65 @@
 import SwiftUI
 
-/// Renders a single `SwaraToken` with the komal underline, tivra tick,
-/// and mandra/taar dot decorations.
 struct SwaraView: View {
-    let tok: SwaraToken
-    var baseSize: CGFloat = 17
+    let token: SwaraToken
+    var fontSize: CGFloat = 17
+    var color: Color = Theme.ink
 
     var body: some View {
-        if tok.sustain {
-            Text("ऽ")
-                .font(Theme.deva(baseSize, weight: .medium))
-                .foregroundStyle(Theme.ink.opacity(0.55))
-        } else {
-            ZStack {
-                if tok.taar {
-                    Text("•")
-                        .font(.system(size: baseSize * 0.6))
-                        .foregroundStyle(Theme.ink)
-                        .offset(y: -baseSize * 0.75)
-                }
-                if tok.tivra {
-                    Rectangle()
-                        .fill(Theme.ink)
-                        .frame(width: 1, height: 6)
-                        .offset(y: -baseSize * 0.65)
-                }
-                Text(tok.glyph)
-                    .font(Theme.deva(baseSize, weight: .medium))
-                    .foregroundStyle(Theme.ink)
-                    .underline(tok.komal, pattern: .solid, color: Theme.ink)
-                if tok.mandra {
-                    Text("•")
-                        .font(.system(size: baseSize * 0.55))
-                        .foregroundStyle(Theme.ink)
-                        .offset(y: baseSize * 0.72)
-                }
+        ZStack {
+            Text(token.glyph)
+                .font(Theme.devanagari(fontSize))
+                .foregroundStyle(token.isSustain ? color.opacity(0.55) : color)
+                .underline(token.isKomal, color: color)
+
+            if token.isTaar {
+                Circle()
+                    .fill(color)
+                    .frame(width: max(2.5, fontSize * 0.16), height: max(2.5, fontSize * 0.16))
+                    .offset(y: -fontSize * 0.68)
             }
-            .fixedSize()
+
+            if token.isMandra {
+                Circle()
+                    .fill(color)
+                    .frame(width: max(2.5, fontSize * 0.16), height: max(2.5, fontSize * 0.16))
+                    .offset(y: fontSize * 0.66)
+            }
+
+            if token.isTivra {
+                Rectangle()
+                    .fill(color)
+                    .frame(width: 1.2, height: max(5, fontSize * 0.34))
+                    .offset(y: -fontSize * 0.68)
+            }
         }
+        .fixedSize()
     }
 }
 
-/// Renders a whole cell — one or more swaras separated by whitespace.
-/// Multi-swara cells shrink per the CSS multi-2/3/4 sizing.
 struct RenderedCell: View {
-    let raw: String
+    let text: String
     var baseSize: CGFloat = 17
+    var color: Color = Theme.ink
 
     var body: some View {
-        let tokens = SwaraParser.parse(cell: raw)
-        let scale: CGFloat = {
-            switch tokens.count {
-            case 4...: return 0.56
-            case 3:    return 0.68
-            case 2:    return 0.78
-            default:   return 1.0
+        let tokens = SwaraParser.parse(cell: text)
+        if tokens.isEmpty {
+            Color.clear
+        } else {
+            let scale: CGFloat = switch tokens.count {
+            case 1:  1.0
+            case 2:  0.78
+            case 3:  0.68
+            default: 0.56
             }
-        }()
-        HStack(spacing: 1) {
-            ForEach(Array(tokens.enumerated()), id: \.offset) { _, t in
-                SwaraView(tok: t, baseSize: baseSize * scale)
+            HStack(spacing: 1) {
+                ForEach(tokens) { tok in
+                    SwaraView(token: tok, fontSize: baseSize * scale, color: color)
+                }
             }
+            .minimumScaleFactor(0.72)
+            .lineLimit(1)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

@@ -1,72 +1,143 @@
 import Foundation
+import os
 
-/// Maps the DSL base letter to its Devanagari glyph. Mirrors `SWARA_MAP`
-/// in the original `app.js`.
-enum SwaraMap {
-    static let glyphs: [Character: String] = [
-        "S": "सा", "R": "रे", "G": "ग", "M": "म",
-        "P": "प",  "D": "ध",  "N": "नि",
-        // Lowercase r/g/d/n are komal (drawn with underline via komalSet).
-        "r": "रे", "g": "ग", "d": "ध", "n": "नि",
-        // Sa / Pa / Ma have no komal variant — accept lowercase as shuddh
-        // so multi-char inputs like "Sa" / "sa" / "pa" / "ma" render correctly.
-        "s": "सा", "p": "प", "m": "म",
-    ]
-
-    static let komalSet: Set<Character> = ["r", "g", "d", "n"]
+struct SwaraToken: Equatable, Hashable, Identifiable, Sendable {
+    let id: Int
+    let glyph: String
+    let isKomal: Bool
+    let isTivra: Bool
+    let isMandra: Bool
+    let isTaar: Bool
+    let isSustain: Bool
 }
 
-struct SwaraToken: Hashable {
-    var glyph: String
-    var komal: Bool
-    var tivra: Bool
-    var mandra: Bool
-    var taar: Bool
-    var sustain: Bool
+enum SwaraMap {
+    static let glyphs: [Character: String] = [
+        "S": "सा", "s": "सा",
+        "R": "रे", "r": "रे",
+        "G": "ग",  "g": "ग",
+        "M": "म",  "m": "म",
+        "P": "प",  "p": "प",
+        "D": "ध",  "d": "ध",
+        "N": "नि", "n": "नि",
+    ]
+
+    static let komals: Set<Character> = ["r", "g", "d", "n"]
 }
 
 enum SwaraParser {
-    /// Port of `parseToken(raw)` in `app.js`.
-    static func parseToken(_ raw: String) -> SwaraToken? {
-        var t = raw
-        guard !t.isEmpty else { return nil }
+    private static let maxCacheEntries = 2048
+    private static let cacheLock = OSAllocatedUnfairLock<[String: [SwaraToken]]>(initialState: [:])
 
-        var mandra = false, taar = false, tivra = false
-        if t.hasPrefix(".") {
-            mandra = true; t.removeFirst()
-        } else if t.hasPrefix("^") {
-            taar = true; t.removeFirst()
-        }
-        if t.hasSuffix("'") {
-            tivra = true; t.removeLast()
+    /// Parses a single notation cell (whitespace-separated swara tokens) with thread-safe caching.
+    static func parse(cell: String) -> [SwaraToken] {
+        let trimmed = cell.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+
+        if let cached = cacheLock.withLock({ $0[trimmed] }) {
+            return cached
         }
 
-        if t == "-" || t == "s" {
-            return SwaraToken(glyph: "ऽ", komal: false, tivra: false,
-                              mandra: false, taar: false, sustain: true)
+        let parts = trimmed.split(whereSeparator: { $0.isWhitespace })
+        var tokens: [SwaraToken] = []
+        tokens.reserveCapacity(parts.count)
+        for part in parts {
+            if let token = parseToken(part, id: tokens.count) {
+                tokens.append(token)
+            }
         }
 
-        guard let base = t.first else { return nil }
-        let komal = SwaraMap.komalSet.contains(base)
-        let glyph = SwaraMap.glyphs[base] ?? String(base)
-        return SwaraToken(glyph: glyph, komal: komal, tivra: tivra,
-                          mandra: mandra, taar: taar, sustain: false)
+        cacheLock.withLock { cache in
+            if cache.count >= maxCacheEntries {
+                cache.removeAll(keepingCapacity: true)
+            }
+            cache[trimmed] = tokens
+        }
+        return tokens
     }
 
-    /// Cache parsed cells by raw text. The same handful of token strings recur
-    /// across the grid and every render, so memoizing avoids re-parsing. Not
-    /// thread-safe on purpose — callers (SwiftUI bodies, the playback loop) are
-    /// all on the main thread.
-    private static var cache: [String: [SwaraToken]] = [:]
+    static func parseToken(_ raw: Substring, id: Int = 0) -> SwaraToken? {
+        guard !raw.isEmpty else { return nil }
 
-    /// Split a cell into whitespace-separated tokens and return the parsed
-    /// swaras. Multi-swara cells are sized down by the caller.
-    static func parse(cell raw: String) -> [SwaraToken] {
-        if let hit = cache[raw] { return hit }
-        let tokens = raw.split(whereSeparator: { $0.isWhitespace })
-            .map(String.init)
-            .compactMap(parseToken)
-        cache[raw] = tokens
-        return tokens
+        // Bare "-" or bare "s" denotes avagraha sustain (ऽ).
+        // Modified forms like ".s", "^s", or "sa" are treated as Sa, not sustain.
+        if raw == "-" || raw == "s" {
+            return SwaraToken(
+                id: id,
+                glyph: "ऽ",
+                isKomal: false,
+                isTivra: false,
+                isMandra: false,
+                isTaar: false,
+                isSustain: true
+            )
+        }
+
+        var slice = raw
+        var isMandra = false
+        var isTaar = false
+        var isTivra = false
+
+        // Parse leading octave modifiers (`.` mandra or `^` taar).
+        while let first = slice.first, first == "." || first == "^" {
+            if first == "." { isMandra = true }
+            if first == "^" { isTaar = true }
+            slice = slice.dropFirst()
+        }
+
+        // Parse trailing modifiers (`'` tivra, and tolerate swapped order like `M'.` or `M'^`).
+        while let last = slice.last, last == "'" || last == "." || last == "^" {
+            if last == "'" { isTivra = true }
+            else if last == "." { isMandra = true }
+            else if last == "^" { isTaar = true }
+            slice = slice.dropLast()
+        }
+
+        // If the token consisted solely of modifier punctuation, preserve it literally instead of dropping.
+        guard let base = slice.first else {
+            return SwaraToken(
+                id: id,
+                glyph: String(raw),
+                isKomal: false,
+                isTivra: false,
+                isMandra: false,
+                isTaar: false,
+                isSustain: false
+            )
+        }
+
+        // Known multi-character swara spellings (Sa, Re, Ga, Ma, Pa, Dha, Ni) map cleanly to their glyph.
+        // Anything else with extra characters is preserved literally so typos aren't silently truncated.
+        let lowerSlice = slice.lowercased()
+        let knownSpelling: Bool = slice.count == 1 || [
+            "sa", "re", "ri", "ga", "ma", "pa", "dha", "dh", "da", "ni", "ne",
+        ].contains(lowerSlice)
+
+        if knownSpelling, let glyph = SwaraMap.glyphs[base] {
+            return SwaraToken(
+                id: id,
+                glyph: glyph,
+                isKomal: SwaraMap.komals.contains(base),
+                isTivra: isTivra,
+                isMandra: isMandra,
+                isTaar: isTaar,
+                isSustain: false
+            )
+        }
+
+        // Fallback: preserve unknown text literally.
+        return SwaraToken(
+            id: id,
+            glyph: String(slice),
+            isKomal: false,
+            isTivra: isTivra,
+            isMandra: isMandra,
+            isTaar: isTaar,
+            isSustain: false
+        )
+    }
+
+    static func clearCache() {
+        cacheLock.withLock { $0.removeAll() }
     }
 }

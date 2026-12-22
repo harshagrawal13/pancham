@@ -2,19 +2,18 @@ import SwiftUI
 
 @main
 struct PanchamApp: App {
-    @State private var prefs = Preferences.shared
-    @State private var session = AuthSession()
+    @State private var prefs = Preferences()
 
     var body: some Scene {
         WindowGroup {
-            RootView(prefs: prefs, session: session)
-                .onOpenURL { url in prefs.pendingOpenURL = url }
+            RootView(prefs: prefs)
+                .onOpenURL { url in
+                    prefs.enqueueOpenURL(url)
+                }
         }
-        // A file opened from Finder is handed to the window that's already open rather than a new one.
-        // (A second window would find the account's cache already in use by the first: SyncEngine's lock.)
         .handlesExternalEvents(matching: ["*"])
         .commands {
-            CommandGroup(replacing: .newItem) { EmptyView() }
+            CommandGroup(replacing: .newItem) {}
         }
     }
 }

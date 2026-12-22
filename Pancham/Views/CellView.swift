@@ -1,83 +1,180 @@
 import SwiftUI
 
-struct CellLocation: Hashable {
-    let section: Int
-    let line: Int
-    let cell: Int
-}
-
-/// Which cell is currently being edited, shared across the whole grid via the
-/// environment. This is the key to editor performance: only ONE `TextField`
-/// (an NSTextField under the hood) is ever mounted — every other cell is cheap
-/// static text. Hundreds of always-live text fields was the lag source.
-@Observable
+/// Scoped O(1) cell focus coordinator.
+/// Only flips `isEditing` on the previously active and newly active `CellBox`, so clicking
+/// or Tab-navigating between cells invalidates 2 cells instead of the entire notation grid.
+@MainActor
 final class EditorFocus {
-    var editing: CellLocation?
-}
-
-/// Single grid cell. Static rendered text until tapped, then a `TextField`.
-struct CellView: View {
-    @Bindable var cell: CellBox
-    let type: LineType
-    let isRenderMode: Bool
-    let location: CellLocation
-    /// Number of cells in this line, for Tab/Return advance.
-    let lineLength: Int
-
-    @Environment(EditorFocus.self) private var focus
-    @FocusState private var fieldFocused: Bool
-
-    private var isEditing: Bool { focus.editing == location }
-
-    var body: some View {
-        Group {
-            if !isRenderMode && isEditing {
-                editingField
-            } else {
-                rendered
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
-                    .onTapGesture { if !isRenderMode { focus.editing = location } }
-            }
-        }
-        .frame(minHeight: 42)
-        .clipped()
+    struct Position: Equatable {
+        let section: Int
+        let line: Int
+        let cell: Int
     }
 
-    private var editingField: some View {
-        TextField("", text: $cell.text)
-            .textFieldStyle(.plain)
-            .multilineTextAlignment(.center)
-            .font(type == .notation ? Theme.mono(12) : Theme.deva(14))
-            .foregroundStyle(type == .notation ? Theme.ink : Theme.muted)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity)
-            .focused($fieldFocused)
-            .onAppear { fieldFocused = true }
-            .onSubmit(advance)
-            .onExitCommand { focus.editing = nil }
+    private weak var activeCell: CellBox?
+    private(set) var activePosition: Position?
+    private var snapshotBeforeEdit: String?
+
+    func beginEditing(cell: CellBox, at pos: Position, composition: Composition) {
+        if activeCell === cell { return }
+        commitCurrent(composition: composition)
+        activeCell = cell
+        activePosition = pos
+        snapshotBeforeEdit = cell.text
+        cell.isEditing = true
+    }
+
+    func endEditing(composition: Composition? = nil) {
+        if let comp = composition {
+            commitCurrent(composition: comp)
+        } else {
+            activeCell?.isEditing = false
+            activeCell = nil
+            activePosition = nil
+            snapshotBeforeEdit = nil
+        }
+    }
+
+    private func commitCurrent(composition: Composition) {
+        guard let cell = activeCell else { return }
+        let before = snapshotBeforeEdit
+        let after = cell.text
+        cell.isEditing = false
+        activeCell = nil
+        activePosition = nil
+        snapshotBeforeEdit = nil
+
+        if let before, before != after, let um = composition.undoManager {
+            um.registerUndo(withTarget: cell) { target in
+                let redoVal = target.text
+                target.text = before
+                um.registerUndo(withTarget: target) { redoTarget in
+                    redoTarget.text = redoVal
+                }
+            }
+            um.setActionName("Edit Cell")
+        }
+    }
+
+    func move(by delta: Int, in composition: Composition) {
+        guard let pos = activePosition else { return }
+        var s = pos.section
+        var l = pos.line
+        var c = pos.cell + delta
+
+        while composition.sections.indices.contains(s) {
+            let lines = composition.sections[s].lines
+            while lines.indices.contains(l) {
+                let cells = lines[l].cells
+                if cells.indices.contains(c) {
+                    beginEditing(cell: cells[c], at: Position(section: s, line: l, cell: c), composition: composition)
+                    return
+                }
+                if delta > 0 {
+                    l += 1
+                    c = 0
+                } else {
+                    l -= 1
+                    if lines.indices.contains(l) {
+                        c = lines[l].cells.count - 1
+                    }
+                }
+            }
+            if delta > 0 {
+                s += 1
+                l = 0
+                c = 0
+            } else {
+                s -= 1
+                if composition.sections.indices.contains(s) {
+                    l = composition.sections[s].lines.count - 1
+                    c = composition.sections[s].lines[l].cells.count - 1
+                }
+            }
+        }
+        endEditing(composition: composition)
+    }
+}
+
+struct CellView: View {
+    @Bindable var cell: CellBox
+    let lineType: LineType
+    let position: EditorFocus.Position
+    let composition: Composition
+    let isRenderMode: Bool
+    let isReadOnly: Bool
+    let focus: EditorFocus
+
+    @FocusState private var fieldFocused: Bool
+
+    var body: some View {
+        let editing = cell.isEditing && !isRenderMode && !isReadOnly
+        Group {
+            if editing {
+                TextField("", text: $cell.text)
+                    .textFieldStyle(.plain)
+                    .font(lineType == .notation ? Theme.mono(13) : Theme.devanagari(13))
+                    .foregroundStyle(Theme.ink)
+                    .multilineTextAlignment(.center)
+                    .focused($fieldFocused)
+                    .onSubmit {
+                        focus.move(by: 1, in: composition)
+                    }
+                    .onKeyPress(.tab, phases: .down) { press in
+                        let delta = press.modifiers.contains(.shift) ? -1 : 1
+                        focus.move(by: delta, in: composition)
+                        return .handled
+                    }
+                    .onKeyPress(.escape) {
+                        focus.endEditing(composition: composition)
+                        return .handled
+                    }
+                    .onAppear {
+                        DispatchQueue.main.async {
+                            fieldFocused = true
+                        }
+                    }
+                    .onChange(of: fieldFocused) { _, focused in
+                        if !focused && cell.isEditing {
+                            focus.endEditing(composition: composition)
+                        }
+                    }
+            } else {
+                displayContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        guard !isRenderMode && !isReadOnly else { return }
+                        focus.beginEditing(cell: cell, at: position, composition: composition)
+                    }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: lineType == .notation ? 42 : 30)
+        .background(editing ? Theme.paper : (lineType == .notation ? Theme.gridBg : Theme.lyricBg))
+        .overlay {
+            if editing {
+                Rectangle().strokeBorder(Theme.accent, lineWidth: 1.5)
+            }
+        }
     }
 
     @ViewBuilder
-    private var rendered: some View {
-        if cell.text.isEmpty {
-            Color.clear
-        } else if type == .notation {
-            RenderedCell(raw: cell.text)
+    private var displayContent: some View {
+        if lineType == .notation {
+            RenderedCell(text: cell.text)
+                .padding(.horizontal, 2)
         } else {
             Text(cell.text)
-                .font(Theme.deva(14))
-                .foregroundStyle(Theme.muted)
+                .font(Self.isDevanagari(cell.text) ? Theme.devanagari(12.5) : Theme.display(13, italic: true))
+                .foregroundStyle(Theme.ink.opacity(0.88))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .padding(.horizontal, 2)
         }
     }
 
-    private func advance() {
-        if location.cell + 1 < lineLength {
-            focus.editing = CellLocation(section: location.section,
-                                         line: location.line,
-                                         cell: location.cell + 1)
-        } else {
-            focus.editing = nil
-        }
+    private static func isDevanagari(_ s: String) -> Bool {
+        s.unicodeScalars.contains { (0x0900...0x097F).contains($0.value) }
     }
 }

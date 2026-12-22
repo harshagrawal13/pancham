@@ -56,6 +56,7 @@ targets:
       - path: Pancham/App/Preferences.swift
       - path: Pancham/Document/Composition.swift
       - path: Pancham/Document/Taal.swift
+      - path: Pancham/DSL/SwaraParser.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
@@ -76,6 +77,10 @@ targets:
         type: folder
         buildPhase: resources
       # Bundled SoundFonts (flat in Resources/ for Bundle.url lookup).
+      - path: Pancham/Resources/Sounds/sitar.sf2
+        buildPhase: resources
+      - path: Pancham/Resources/Sounds/harmonium.sf2
+        buildPhase: resources
       - path: Pancham/Resources/Sounds/vsco-strings.sf2
         buildPhase: resources
       - path: Pancham/Resources/Sounds/vsco-organ.sf2

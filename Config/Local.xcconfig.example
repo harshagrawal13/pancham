@@ -1,0 +1,5 @@
+// Copy to Config/Local.xcconfig (gitignored) and fill in the Cloudflare Access service token
+// created for the "pancham" Access application covering pancham.harsh-agrawal.com and
+// pancham-api.harsh-agrawal.com.
+PANCHAM_ACCESS_CLIENT_ID =
+PANCHAM_ACCESS_CLIENT_SECRET =

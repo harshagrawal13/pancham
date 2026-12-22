@@ -1,127 +1,236 @@
 import Foundation
+import Observation
 
-/// A folder in the library. Contains subfolders and `.pancham` files.
-struct LibraryFolder: Identifiable, Hashable {
-    let id: URL
-    let url: URL
-    let name: String
-    var subtitle: String?  // first raga found inside, for flavor
-    var files: [LibraryFile]
-    // Keep it flat for v1 — no nested folders.
-}
-
-struct LibraryFile: Identifiable, Hashable {
+struct LibraryFile: Identifiable, Hashable, Sendable {
     let id: URL
     let url: URL
     var displayName: String
     var raga: String
     var taal: String
     var laya: String
+    var isCorrupt: Bool = false
+
+    var subtitle: String {
+        if isCorrupt { return "Unreadable file" }
+        let parts = [taal, laya].filter { !$0.isEmpty }
+        if !parts.isEmpty { return parts.joined(separator: " · ") }
+        return raga.isEmpty ? "—" : raga
+    }
 }
 
-struct RenameTarget: Identifiable {
+struct LibraryFolder: Identifiable, Hashable, Sendable {
+    let id: URL
     let url: URL
-    let originalName: String
-    let isFolder: Bool
-    var id: URL { url }
+    var name: String
+    var files: [LibraryFile]
+
+    /// First non-empty raga among files in this folder (shown in sidebar when expanded).
+    var ragaHint: String? {
+        files.first(where: { !$0.raga.isEmpty })?.raga
+    }
 }
 
+/// Manages a flat + 1-level folder library of `.pancham` notation files.
 @MainActor @Observable
 final class Library {
-    var folders: [LibraryFolder] = []
-    var looseFiles: [LibraryFile] = []  // files directly under base folder
-    var totalCount: Int = 0
-
     let root: URL
-    /// Told about renames and deletes made through the app, so sync can keep a notation's identity
-    /// (and history) across a rename and send deletes to the server.
-    var onEvent: (@MainActor (LibraryEvent) -> Void)?
+    private(set) var folders: [LibraryFolder] = []
+    private(set) var looseFiles: [LibraryFile] = []
+    private(set) var totalCount: Int = 0
+
+    /// Optional callback invoked on structural changes so SyncEngine preserves notation identity/history.
+    @ObservationIgnored var onEvent: ((LibraryEvent) -> Void)?
+    @ObservationIgnored private var reloadTask: Task<Void, Never>?
 
     init(root: URL) {
         self.root = root
         reload()
     }
 
-    func reload() {
-        folders.removeAll()
-        looseFiles.removeAll()
-        totalCount = 0
+    // MARK: - Scanning
 
+    /// Synchronous scan (used on initial mount and by unit tests). Reuses one decoder and publishes once.
+    func reload() {
+        let snapshot = Self.scanRoot(root)
+        applySnapshot(snapshot)
+    }
+
+    /// Off-main-thread scan used during sync refreshes so the UI never hitches.
+    func reloadAsync() {
+        reloadTask?.cancel()
+        let rootURL = self.root
+        reloadTask = Task { [weak self] in
+            let snapshot = await Task.detached(priority: .userInitiated) {
+                Self.scanRoot(rootURL)
+            }.value
+            guard !Task.isCancelled, let self else { return }
+            self.applySnapshot(snapshot)
+        }
+    }
+
+    private struct ScanSnapshot: Sendable {
+        let folders: [LibraryFolder]
+        let looseFiles: [LibraryFile]
+        let totalCount: Int
+    }
+
+    private func applySnapshot(_ s: ScanSnapshot) {
+        folders = s.folders
+        looseFiles = s.looseFiles
+        totalCount = s.totalCount
+    }
+
+    nonisolated private static func scanRoot(_ root: URL) -> ScanSnapshot {
         let fm = FileManager.default
-        let keys: [URLResourceKey] = [.isDirectoryKey, .nameKey]
-        guard let kids = try? fm.contentsOfDirectory(at: root,
-                                                     includingPropertiesForKeys: keys,
-                                                     options: [.skipsHiddenFiles]) else {
+        let decoder = JSONDecoder()
+        let items = (try? fm.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+
+        var foundFolders: [LibraryFolder] = []
+        var foundLoose: [LibraryFile] = []
+
+        for item in items {
+            let std = item.standardizedFileURL
+            let isDir = (try? std.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            if isDir {
+                let subFiles = scanFolder(std, decoder: decoder)
+                foundFolders.append(LibraryFolder(
+                    id: std,
+                    url: std,
+                    name: std.lastPathComponent,
+                    files: subFiles
+                ))
+            } else if isNotationFile(std) {
+                foundLoose.append(loadFileSummary(std, decoder: decoder))
+            }
+        }
+
+        foundFolders.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        foundLoose.sort { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+        let count = foundLoose.count + foundFolders.reduce(0) { $0 + $1.files.count }
+        return ScanSnapshot(folders: foundFolders, looseFiles: foundLoose, totalCount: count)
+    }
+
+    nonisolated private static func scanFolder(_ folderURL: URL, decoder: JSONDecoder) -> [LibraryFile] {
+        let fm = FileManager.default
+        let items = (try? fm.contentsOfDirectory(
+            at: folderURL,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        var files: [LibraryFile] = []
+        for item in items {
+            let std = item.standardizedFileURL
+            let isDir = (try? std.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            if !isDir && isNotationFile(std) {
+                files.append(loadFileSummary(std, decoder: decoder))
+            }
+        }
+        files.sort { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+        return files
+    }
+
+    nonisolated private static func isNotationFile(_ url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        return ext == "pancham" || ext == "json"
+    }
+
+    /// Lightweight metadata-only struct so scanning doesn't construct full `@Observable` cell trees.
+    private struct FileSummaryJSON: Decodable {
+        let title: String?
+        let raga: String?
+        let taal: TaalID?
+        let laya: String?
+    }
+
+    nonisolated private static func loadFileSummary(_ url: URL, decoder: JSONDecoder) -> LibraryFile {
+        let fallbackName = url.deletingPathExtension().lastPathComponent
+        guard let data = try? Data(contentsOf: url),
+              let meta = try? decoder.decode(FileSummaryJSON.self, from: data) else {
+            return LibraryFile(
+                id: url,
+                url: url,
+                displayName: fallbackName,
+                raga: "",
+                taal: "",
+                laya: "",
+                isCorrupt: true
+            )
+        }
+        let title = (meta.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return LibraryFile(
+            id: url,
+            url: url,
+            displayName: title.isEmpty ? fallbackName : title,
+            raga: (meta.raga ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+            taal: (meta.taal ?? .teentaal).name,
+            laya: (meta.laya ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+            isCorrupt: false
+        )
+    }
+
+    /// Updates a single file's cached sidebar metadata in-place after autosave (zero disk I/O).
+    func updateSummary(for url: URL, composition: Composition) {
+        let target = url.standardizedFileURL
+        let fallbackName = target.deletingPathExtension().lastPathComponent
+        let trimmedTitle = composition.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let display = trimmedTitle.isEmpty ? fallbackName : trimmedTitle
+        let raga = composition.raga.trimmingCharacters(in: .whitespacesAndNewlines)
+        let taal = composition.taal.name
+        let laya = composition.laya.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if let idx = looseFiles.firstIndex(where: { $0.url == target }) {
+            var updated = looseFiles[idx]
+            if updated.displayName != display || updated.raga != raga || updated.taal != taal || updated.laya != laya || updated.isCorrupt {
+                updated.displayName = display
+                updated.raga = raga
+                updated.taal = taal
+                updated.laya = laya
+                updated.isCorrupt = false
+                looseFiles[idx] = updated
+            }
             return
         }
-        let sorted = kids.sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
 
-        for url in sorted {
-            let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
-            if isDir {
-                folders.append(scanFolder(url))
-            } else if url.pathExtension.lowercased() == "pancham" || url.pathExtension.lowercased() == "json" {
-                if let lf = loadFileSummary(url) {
-                    looseFiles.append(lf)
-                    totalCount += 1
+        for fi in folders.indices {
+            if let idx = folders[fi].files.firstIndex(where: { $0.url == target }) {
+                var updated = folders[fi].files[idx]
+                if updated.displayName != display || updated.raga != raga || updated.taal != taal || updated.laya != laya || updated.isCorrupt {
+                    updated.displayName = display
+                    updated.raga = raga
+                    updated.taal = taal
+                    updated.laya = laya
+                    updated.isCorrupt = false
+                    folders[fi].files[idx] = updated
                 }
+                return
             }
         }
-        totalCount += folders.reduce(0) { $0 + $1.files.count }
     }
 
-    private func scanFolder(_ url: URL) -> LibraryFolder {
-        let fm = FileManager.default
-        var files: [LibraryFile] = []
-        if let kids = try? fm.contentsOfDirectory(at: url,
-                                                  includingPropertiesForKeys: nil,
-                                                  options: [.skipsHiddenFiles]) {
-            for f in kids.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
-            where f.pathExtension.lowercased() == "pancham" || f.pathExtension.lowercased() == "json" {
-                if let lf = loadFileSummary(f) { files.append(lf) }
-            }
-        }
-        let firstRaga = files.first(where: { !$0.raga.isEmpty })?.raga
-        return LibraryFolder(id: url, url: url,
-                             name: url.lastPathComponent,
-                             subtitle: firstRaga,
-                             files: files)
+    var firstFileURL: URL? {
+        looseFiles.first?.url ?? folders.first?.files.first?.url
     }
 
-    private func loadFileSummary(_ url: URL) -> LibraryFile? {
-        let name = url.deletingPathExtension().lastPathComponent
-        guard let data = try? Data(contentsOf: url),
-              let comp = try? JSONDecoder().decode(Composition.self, from: data) else {
-            return LibraryFile(id: url, url: url, displayName: name,
-                               raga: "", taal: "", laya: "")
-        }
-        let title = comp.title.isEmpty ? name : comp.title
-        let taal = comp.taal.name
-        return LibraryFile(id: url, url: url,
-                           displayName: title,
-                           raga: comp.raga,
-                           taal: taal,
-                           laya: comp.laya)
+    func contains(_ url: URL) -> Bool {
+        let target = url.standardizedFileURL
+        if looseFiles.contains(where: { $0.url == target }) { return true }
+        return folders.contains { $0.files.contains(where: { $0.url == target }) }
     }
 
-    // MARK: - Mutations
+    // MARK: - CRUD
 
     @discardableResult
-    func createFile(named: String, in folder: LibraryFolder?) -> URL? {
-        let dir = folder?.url ?? root
-        let base = sanitize(named.isEmpty ? "Untitled" : named)
-        var url = dir.appendingPathComponent(base).appendingPathExtension("pancham")
-        var n = 2
-        while FileManager.default.fileExists(atPath: url.path) {
-            url = dir.appendingPathComponent("\(base) \(n)").appendingPathExtension("pancham")
-            n += 1
-        }
+    func createFile(named rawName: String, in folder: URL? = nil) -> URL? {
+        let safe = sanitizeFileName(rawName)
+        let dir = (folder ?? root).standardizedFileURL
+        let url = uniqueFileURL(in: dir, base: safe, ext: "pancham")
+        let comp = Composition(title: safe)
         do {
-            let comp = Composition(title: named)
-            let enc = JSONEncoder()
-            enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let data = try enc.encode(comp)
-            try data.write(to: url, options: [.atomic])
+            try CompositionStore.save(comp, to: url)
             reload()
             return url
         } catch {
@@ -129,38 +238,10 @@ final class Library {
         }
     }
 
-    /// Import an external `.pancham` file (e.g. opened from Finder). Files
-    /// already inside the library just get rescanned and returned; files from
-    /// elsewhere are copied into the library root (disambiguating the name).
-    /// Returns the URL to open, or `nil` on failure.
     @discardableResult
-    func importFile(_ url: URL) -> URL? {
-        let fm = FileManager.default
-        let rootPath = root.standardizedFileURL.path
-        let incoming = url.standardizedFileURL
-        if incoming.path == rootPath || incoming.path.hasPrefix(rootPath + "/") {
-            reload()
-            return url
-        }
-        let base = sanitize(url.deletingPathExtension().lastPathComponent)
-        var dest = root.appendingPathComponent(base).appendingPathExtension("pancham")
-        var n = 2
-        while fm.fileExists(atPath: dest.path) {
-            dest = root.appendingPathComponent("\(base) \(n)").appendingPathExtension("pancham")
-            n += 1
-        }
-        do {
-            try fm.copyItem(at: incoming, to: dest)
-            reload()
-            return dest
-        } catch {
-            return nil
-        }
-    }
-
-    @discardableResult
-    func createFolder(named: String) -> URL? {
-        let url = root.appendingPathComponent(sanitize(named), isDirectory: true)
+    func createFolder(named rawName: String) -> URL? {
+        let safe = sanitizeFileName(rawName)
+        let url = uniqueFolderURL(in: root, base: safe)
         do {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
             reload()
@@ -170,78 +251,151 @@ final class Library {
         }
     }
 
-    /// Rename a file or folder. For files, preserves the `.pancham` extension.
-    /// Returns the new URL on success.
     @discardableResult
-    func rename(_ url: URL, to newName: String) -> URL? {
-        let fm = FileManager.default
-        let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
-        let cleaned = sanitize(newName)
-        guard !cleaned.isEmpty else { return nil }
-
-        let parent = url.deletingLastPathComponent()
-        let target: URL = {
-            if isDir {
-                return parent.appendingPathComponent(cleaned, isDirectory: true)
-            } else {
-                let ext = url.pathExtension.isEmpty ? "pancham" : url.pathExtension
-                return parent.appendingPathComponent(cleaned).appendingPathExtension(ext)
-            }
-        }()
-
-        if target == url {
-            return url
-        }
-        // If something else already lives at the target, append a disambiguator.
-        var final = target
-        var n = 2
-        while fm.fileExists(atPath: final.path) {
-            if isDir {
-                final = parent.appendingPathComponent("\(cleaned) \(n)", isDirectory: true)
-            } else {
-                let ext = url.pathExtension.isEmpty ? "pancham" : url.pathExtension
-                final = parent.appendingPathComponent("\(cleaned) \(n)").appendingPathExtension(ext)
-            }
-            n += 1
-        }
-        do {
-            try fm.moveItem(at: url, to: final)
-            onEvent?(.renamed(from: url, to: final))
+    func importFile(from externalURL: URL) -> URL? {
+        let std = externalURL.standardizedFileURL
+        let rootCanon = AccountStorage.canonicalPath(root)
+        let fileCanon = AccountStorage.canonicalPath(std)
+        if fileCanon.hasPrefix(rootCanon + "/") {
             reload()
-            return final
+            return std
+        }
+        let base = sanitizeFileName(std.deletingPathExtension().lastPathComponent)
+        let dest = uniqueFileURL(in: root, base: base, ext: "pancham")
+        do {
+            let data = try Data(contentsOf: std)
+            try data.write(to: dest, options: .atomic)
+            reload()
+            return dest
         } catch {
             return nil
         }
     }
 
-    /// Move a file or folder to the Trash. (On the server this is a revision too, so it can be undone
-    /// from "Recently deleted".)
-    func delete(_ url: URL) {
-        onEvent?(.willDelete(url))          // sync reads any unsynced edits before the file leaves
-        var resulting: NSURL?
-        try? FileManager.default.trashItem(at: url, resultingItemURL: &resulting)
-        if !FileManager.default.fileExists(atPath: url.path) { onEvent?(.deleted(url)) }
-        reload()
+    @discardableResult
+    func rename(_ url: URL, to rawName: String) -> URL? {
+        let src = url.standardizedFileURL
+        let safe = sanitizeFileName(rawName)
+        let fm = FileManager.default
+        let isDir = (try? src.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+        let parent = src.deletingLastPathComponent()
+
+        let dest: URL
+        if isDir {
+            dest = uniqueFolderURL(in: parent, base: safe, ignoring: src)
+        } else {
+            let ext = src.pathExtension.isEmpty ? "pancham" : src.pathExtension
+            dest = uniqueFileURL(in: parent, base: safe, ext: ext, ignoring: src)
+        }
+
+        if src.path == dest.path { return src }
+
+        do {
+            // Handle case-only renames on case-insensitive APFS via a temp hop.
+            if src.path.lowercased() == dest.path.lowercased() {
+                let tmp = parent.appendingPathComponent(".\(UUID().uuidString).pancham-rename")
+                try fm.moveItem(at: src, to: tmp)
+                try fm.moveItem(at: tmp, to: dest)
+            } else {
+                try fm.moveItem(at: src, to: dest)
+            }
+
+            // If renaming a notation file whose JSON title was set, keep title in sync so the sidebar updates.
+            if !isDir, let comp = try? CompositionStore.loadStrict(from: dest) {
+                if !comp.title.isEmpty {
+                    comp.title = dest.deletingPathExtension().lastPathComponent
+                    try? CompositionStore.save(comp, to: dest)
+                }
+            }
+
+            onEvent?(.renamed(from: src, to: dest))
+            reload()
+            return dest
+        } catch {
+            return nil
+        }
     }
 
-    private func sanitize(_ s: String) -> String { sanitizeFileName(s) }
+    @discardableResult
+    func delete(_ url: URL) -> Bool {
+        let target = url.standardizedFileURL
+        onEvent?(.willDelete(target))
+        do {
+            try FileManager.default.trashItem(at: target, resultingItemURL: nil)
+            onEvent?(.deleted(target))
+            reload()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    // MARK: - Disambiguation
+
+    private func uniqueFileURL(in dir: URL, base: String, ext: String, ignoring: URL? = nil) -> URL {
+        let fm = FileManager.default
+        let ignoreLower = ignoring?.standardizedFileURL.path.lowercased()
+        var n = 1
+        while true {
+            let name = n == 1 ? base : "\(base) \(n)"
+            let candidate = dir.appendingPathComponent(name).appendingPathExtension(ext).standardizedFileURL
+            if let ignoreLower, candidate.path.lowercased() == ignoreLower {
+                return candidate
+            }
+            if !fm.fileExists(atPath: candidate.path) {
+                return candidate
+            }
+            n += 1
+        }
+    }
+
+    private func uniqueFolderURL(in dir: URL, base: String, ignoring: URL? = nil) -> URL {
+        let fm = FileManager.default
+        let ignoreLower = ignoring?.standardizedFileURL.path.lowercased()
+        var n = 1
+        while true {
+            let name = n == 1 ? base : "\(base) \(n)"
+            let candidate = dir.appendingPathComponent(name, isDirectory: true).standardizedFileURL
+            if let ignoreLower, candidate.path.lowercased() == ignoreLower {
+                return candidate
+            }
+            if !fm.fileExists(atPath: candidate.path) {
+                return candidate
+            }
+            n += 1
+        }
+    }
 }
 
-// Read/write for a single composition at a URL.
+// MARK: - Composition Store
+
 enum CompositionStore {
-    static func load(from url: URL) -> Composition {
-        guard let data = try? Data(contentsOf: url),
-              var comp = try? JSONDecoder().decode(Composition.self, from: data) else {
-            return Composition()
-        }
+    private static let encoder: JSONEncoder = {
+        let e = JSONEncoder()
+        e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return e
+    }()
+
+    /// Strict load that surfaces I/O or JSON decoding errors instead of returning a blank composition.
+    static func loadStrict(from url: URL) throws -> Composition {
+        let data = try Data(contentsOf: url)
+        let comp = try JSONDecoder().decode(Composition.self, from: data)
         comp.normalize()
         return comp
     }
 
-    static func save(_ comp: Composition, to url: URL) throws {
-        let enc = JSONEncoder()
-        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try enc.encode(comp)
-        try data.write(to: url, options: [.atomic])
+    /// Tolerant load preserved for test/legacy callers.
+    static func load(from url: URL) -> Composition {
+        (try? loadStrict(from: url)) ?? Composition()
+    }
+
+    static func encode(_ composition: Composition) throws -> Data {
+        try encoder.encode(composition)
+    }
+
+    static func save(_ composition: Composition, to url: URL) throws {
+        let data = try encode(composition)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
     }
 }
