@@ -202,7 +202,8 @@ final class PlaybackEngine {
     @ObservationIgnored private var activeTimer: DispatchSourceTimer?
     @ObservationIgnored private var countdownTask: Task<Void, Never>?
 
-    @ObservationIgnored private weak var activeComposition: Composition?
+    /// Held until playback ends: a sync can replace the editor's composition while this one is playing.
+    @ObservationIgnored private var activeComposition: Composition?
     @ObservationIgnored private var scoreBPM: Double = PlaybackEngine.defaultBPM
     @ObservationIgnored private var compiled = CompiledTimeline()
     @ObservationIgnored private var playbackStartHostTime: DispatchTime = .now()
@@ -514,6 +515,7 @@ final class PlaybackEngine {
         current = nil
         currentStep = nil
         pausedOffset = 0
+        activeComposition = nil
     }
 
     // MARK: - Live Recompile & Tempo Mapping
@@ -705,6 +707,7 @@ final class PlaybackEngine {
         current = nil
         currentStep = nil
         pausedOffset = 0
+        activeComposition = nil
     }
 
     // MARK: - Timeline Compilation

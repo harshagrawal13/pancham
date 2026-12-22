@@ -228,6 +228,17 @@ final class RewriteRegressionTests: XCTestCase {
         ws.stop()
     }
 
+    func testAnOlderBackgroundScanNeverReplacesANewerListing() async throws {
+        let lib = Library(root: tempDir)
+        for i in 0..<40 {
+            lib.reloadAsync()
+            for _ in 0..<(i % 4) { await Task.yield() }
+            let url = try XCTUnwrap(lib.createFile(named: "Song \(i)"))
+            try await Task.sleep(for: .milliseconds(20))
+            XCTAssertTrue(lib.contains(url), "Song \(i) vanished from the sidebar")
+        }
+    }
+
     func testMovingAFileToADifferentlyCasedNameChangesTheName() throws {
         let storage = AccountStorage(account: Account(id: UUID(), email: "x@test.dev", isAdmin: false), base: tempDir)
         let from = storage.libraryRoot.appendingPathComponent("Yaman.pancham")

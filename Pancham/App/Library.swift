@@ -51,6 +51,8 @@ final class Library {
 
     /// Synchronous scan (used on initial mount and by unit tests). Reuses one decoder and publishes once.
     func reload() {
+        reloadTask?.cancel()            // a scan started earlier would publish an older listing over this one
+        reloadTask = nil
         let snapshot = Self.scanRoot(root)
         applySnapshot(snapshot)
     }
