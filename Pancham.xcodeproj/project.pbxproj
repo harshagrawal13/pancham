@@ -38,6 +38,7 @@
 		5DCC02B8CC3CBD955CA21C7A /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ADC0513DB717581EB37954B /* Library.swift */; };
 		5E4D497C84EF06112374E350 /* SyncEngine+Actions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 503FFDE9887F1D1D90F2A92B /* SyncEngine+Actions.swift */; };
 		5E974C7ADD58B0073933010B /* TanpuraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C6E61F348F6469692CBA441 /* TanpuraView.swift */; };
+		611A6CFE4D620480B4EF60E1 /* PlayerStart.m in Sources */ = {isa = PBXBuildFile; fileRef = 59ED934F3A0E8EA5844CF008 /* PlayerStart.m */; };
 		61CAEFDE905C3DC6281BE51A /* TanpuraTuning.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A26137B7A7D2FE7BD5AC52D /* TanpuraTuning.swift */; };
 		6CF47AB9BBBD1C50BFD1E3CD /* LibraryWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8592AB2564FB61F28FC3014B /* LibraryWorkspace.swift */; };
 		6EB26B0A3670E3B33D1AE496 /* HistorySheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26170F64CB3E9181DAB4519C /* HistorySheets.swift */; };
@@ -108,6 +109,7 @@
 		520E55DD8E2A47FB1684C497 /* NotationGridView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotationGridView.swift; sourceTree = "<group>"; };
 		5589A9D734A057EAAF4D63B5 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Fonts; path = Pancham/Resources/Fonts; sourceTree = SOURCE_ROOT; };
 		56BBCA391BB26CF3A46761DB /* Theka.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theka.swift; sourceTree = "<group>"; };
+		59ED934F3A0E8EA5844CF008 /* PlayerStart.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PlayerStart.m; sourceTree = "<group>"; };
 		5A26137B7A7D2FE7BD5AC52D /* TanpuraTuning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TanpuraTuning.swift; sourceTree = "<group>"; };
 		643BF03D9A3D6D6855AF3333 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		64B8A9D06674EFCA64CBF9C4 /* SwaraView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwaraView.swift; sourceTree = "<group>"; };
@@ -130,6 +132,7 @@
 		D5340625EE7E017DF428F289 /* tanpura-ni-55.m4a */ = {isa = PBXFileReference; path = "tanpura-ni-55.m4a"; sourceTree = "<group>"; };
 		D7CB7CD712C5CD7DFF4890EF /* WorkspaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceTests.swift; sourceTree = "<group>"; };
 		D9028E03A09114CBEBB875C2 /* MetaHeaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaHeaderView.swift; sourceTree = "<group>"; };
+		D99F9EC2F4051BC0B622E9BD /* PlayerStart.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PlayerStart.h; sourceTree = "<group>"; };
 		DAFB46DA9CB1641F3498029F /* tabla.sf2 */ = {isa = PBXFileReference; path = tabla.sf2; sourceTree = "<group>"; };
 		DEB4537B9E3ECAD1F70859E8 /* ServerConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerConfig.swift; sourceTree = "<group>"; };
 		E0FC8A0D2D47F3AE59ACA4CB /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
@@ -222,6 +225,8 @@
 			isa = PBXGroup;
 			children = (
 				09044E1AA4DCB3A8F05403A9 /* PlaybackEngine.swift */,
+				D99F9EC2F4051BC0B622E9BD /* PlayerStart.h */,
+				59ED934F3A0E8EA5844CF008 /* PlayerStart.m */,
 				C88E7061112B4C6A4636A84A /* TablaTheka.swift */,
 				E45F20CD9FFED9DBD2A6FCEB /* TanpuraDrone.swift */,
 				5A26137B7A7D2FE7BD5AC52D /* TanpuraTuning.swift */,
@@ -433,6 +438,7 @@
 				E07A5788392DB67DF4C32514 /* PanchamLogo.swift in Sources */,
 				00E03BEC48A950A3E2E9DA0A /* PerformanceEditorView.swift in Sources */,
 				7E0E9B7CAAF45C9270BE822A /* PlaybackEngine.swift in Sources */,
+				611A6CFE4D620480B4EF60E1 /* PlayerStart.m in Sources */,
 				ECB20A3EE2A5628B7C760050 /* Preferences.swift in Sources */,
 				C6B965966DF247B822E6B0AF /* RootView.swift in Sources */,
 				49A1690ED7F8288A6FC9763D /* SectionView.swift in Sources */,
@@ -587,6 +593,7 @@
 					"@executable_path/../Frameworks",
 				);
 				SDKROOT = macosx;
+				SWIFT_OBJC_BRIDGING_HEADER = Pancham/Audio/PlayerStart.h;
 			};
 			name = Debug;
 		};
@@ -602,6 +609,7 @@
 					"@executable_path/../Frameworks",
 				);
 				SDKROOT = macosx;
+				SWIFT_OBJC_BRIDGING_HEADER = Pancham/Audio/PlayerStart.h;
 			};
 			name = Release;
 		};

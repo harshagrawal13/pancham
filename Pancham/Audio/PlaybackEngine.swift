@@ -110,6 +110,7 @@ final class PlaybackEngine {
         var id: String { rawValue }
     }
 
+    static let noAudioMessage = "Your Mac isn't playing any sound just now. Check the sound output, then try again."
     static let defaultBPM: Double = 120
     nonisolated static let minBPM: Double = 20
     nonisolated static let maxBPM: Double = 300
@@ -179,7 +180,7 @@ final class PlaybackEngine {
         didSet {
             if droneEnabled != oldValue {
                 if droneEnabled && isPlaying {
-                    startDroneIfNeeded()
+                    if !startDroneIfNeeded() { audioStopped() }
                 } else if !droneEnabled {
                     drone.stop()
                 }
@@ -310,10 +311,11 @@ final class PlaybackEngine {
         graphBuilt = true
     }
 
-    private func startDroneIfNeeded() {
-        guard droneEnabled, engine.isRunning else { return }
+    /// False when the Mac runs no audio on the output.
+    private func startDroneIfNeeded() -> Bool {
+        guard droneEnabled, engine.isRunning else { return true }
         drone.connect(in: engine, to: droneMix)
-        drone.start()
+        return drone.start()
     }
 
     private func ensureEngineRunning() -> Bool {
@@ -333,11 +335,9 @@ final class PlaybackEngine {
             samplerLoaded = loadSamplerVoice(instrument)
             loadTabla()
         }
-        if !metronomePlayer.isPlaying {
-            metronomePlayer.play()
-        }
-        if droneEnabled {
-            startDroneIfNeeded()
+        guard metronomePlayer.isPlaying || PanchamStartPlayer(metronomePlayer), startDroneIfNeeded() else {
+            shutDownForNoAudio()
+            return false
         }
         audioError = nil
         return true
@@ -398,14 +398,46 @@ final class PlaybackEngine {
         samplerLoaded = false
         guard isPlaying, !isPaused else { return }
         if countdown != nil {               // the countdown starts the music itself
-            _ = ensureEngineRunning()
+            if !ensureEngineRunning() { stop() }
             return
         }
         let resumeAt = currentPlaybackOffset()
         cancelScheduler()
         if ensureEngineRunning() {
             startScheduler(from: resumeAt)
+        } else {
+            holdPaused(at: resumeAt)
         }
+    }
+
+    /// Stops the players too: one that still counts as playing would not be started, or checked, next time.
+    private func shutDownForNoAudio() {
+        drone.stop()
+        metronomePlayer.stop()
+        engine.stop()
+        audioError = Self.noAudioMessage
+    }
+
+    /// The Mac turned out to run no audio while music was under way.
+    private func audioStopped() {
+        guard countdown == nil else {       // nothing has played yet
+            stop()
+            shutDownForNoAudio()
+            return
+        }
+        let offset = currentPlaybackOffset()
+        cancelScheduler()
+        shutDownForNoAudio()
+        holdPaused(at: offset)
+    }
+
+    /// The audio stopped under the music: keep its place, so that Resume can carry on.
+    private func holdPaused(at offset: Double) {
+        silenceAllNotes()
+        drone.stop()
+        pausedOffset = offset
+        isPlaying = false
+        isPaused = true
     }
 
     // MARK: - Transport Controls
@@ -501,7 +533,10 @@ final class PlaybackEngine {
         countdown = nil
         cancelScheduler()
         silenceAllNotes()
-        guard ensureEngineRunning() else { return }
+        guard ensureEngineRunning() else {
+            holdPaused(at: targetTime)
+            return
+        }
         pausedOffset = targetTime
         isPaused = false
         isPlaying = true

@@ -92,6 +92,7 @@ final class TunerEngine {
 
     static let saRange: ClosedRange<Int> = 45...72
     static let inTuneThresholdCents: Double = 12
+    static let noDroneMessage = "Your Mac isn't playing any sound just now. Check the sound output, then turn the drone off and on."
     static let targetHoldGoal: Double = 4.0
 
     // MARK: - Observable State (Low-Frequency)
@@ -314,7 +315,11 @@ final class TunerEngine {
         droneFadeTask?.cancel()
         isFadingOut = false
 
-        drone.start()
+        guard drone.start() else {
+            audioError = Self.noDroneMessage
+            return
+        }
+        audioError = nil
 
         // Smooth 0.8s fade-in that tracks live `droneVolume` changes.
         droneFadeTask = Task { @MainActor [weak self] in
@@ -329,6 +334,7 @@ final class TunerEngine {
     }
 
     private func stopDrone() {
+        if audioError == Self.noDroneMessage { audioError = nil }
         droneFadeTask?.cancel()
         isFadingOut = true
         let startVol = droneMix.outputVolume

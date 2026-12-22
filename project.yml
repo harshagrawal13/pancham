@@ -104,6 +104,9 @@ targets:
         buildPhase: resources
     resources:
       - Pancham/Assets.xcassets
+    settings:
+      base:
+        SWIFT_OBJC_BRIDGING_HEADER: Pancham/Audio/PlayerStart.h
     entitlements:
       path: Pancham/Pancham.entitlements
       properties:
