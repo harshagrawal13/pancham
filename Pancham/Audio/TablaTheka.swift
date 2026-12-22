@@ -12,10 +12,12 @@ struct TablaStroke: Equatable, Sendable {
     let velocity: UInt8
 }
 
-/// The bols of the Teentaal theka. Dha and Dhin sound both drums; Tin and Ta leave the bass out, which is
-/// how the ear finds khali.
+/// The bols of the thekas. Dha and Dhin sound both drums; Tin and Na leave the bass out, which is how the ear
+/// finds khali. Ge is the bass alone, open; Ke is the bass closed with the flat hand.
 enum TablaBol: Equatable, Sendable {
-    case dha, dhin, tin, ta
+    case dha, dhin, tin, na, ge, ke
+    /// A matra the hands leave empty, so the last bol rings on.
+    case rest
 
     /// The strokes that sound this bol, stressed on sam and lighter off the vibhag's first beat. `beat` counts
     /// matras from the start of the piece: it rotates the recorded takes and varies the touch slightly, so that
@@ -28,26 +30,47 @@ enum TablaBol: Equatable, Sendable {
         }
         let velocity = UInt8(stress + [0, -4, 3, -2, 4][beat % 5])
         let take = UInt8(beat % 3)
-        let dayan = TablaStroke(drum: .dayan, key: self == .dha || self == .ta ? 30 : 32 + take, velocity: velocity)
-        let bayan = TablaStroke(drum: .bayan, key: 24 + take, velocity: velocity)
-        return self == .dha || self == .dhin ? [bayan, dayan] : [dayan]
+        let ge = TablaStroke(drum: .bayan, key: 24 + take, velocity: velocity)
+        let ke = TablaStroke(drum: .bayan, key: 27 + take, velocity: velocity)
+        let na = TablaStroke(drum: .dayan, key: 30, velocity: velocity)
+        let tin = TablaStroke(drum: .dayan, key: 32 + take, velocity: velocity)
+        switch self {
+        case .dha:  return [ge, na]
+        case .dhin: return [ge, tin]
+        case .tin:  return [tin]
+        case .na:   return [na]
+        case .ge:   return [ge]
+        case .ke:   return [ke]
+        case .rest: return []
+        }
     }
 }
 
 extension TaalID {
-    /// The theka from the first column of the line, or nil if this taal has none.
-    var theka: [TablaBol]? {
+    /// The theka from the first column of the line, one bol per matra.
+    var theka: [TablaBol] {
         switch self {
-        case .teentaal:            return Self.teentaalTheka
-        case .teentaal_khali:      return Array(Self.teentaalTheka[8...] + Self.teentaalTheka[..<8])
-        case .deepchandi, .kaharwa: return nil
+        case .teentaal:       return Self.teentaalTheka
+        case .teentaal_khali: return Array(Self.teentaalTheka[8...] + Self.teentaalTheka[..<8])
+        case .deepchandi:     return Self.deepchandiTheka
+        case .kaharwa:        return Self.kaharwaTheka
         }
     }
 
     private static let teentaalTheka: [TablaBol] = [
         .dha, .dhin, .dhin, .dha,
         .dha, .dhin, .dhin, .dha,
-        .dha, .tin,  .tin,  .ta,
-        .ta,  .dhin, .dhin, .dha,
+        .dha, .tin,  .tin,  .na,
+        .na,  .dhin, .dhin, .dha,
+    ]
+    private static let deepchandiTheka: [TablaBol] = [
+        .dha, .dhin, .rest,
+        .dha, .dha,  .tin,  .rest,
+        .na,  .tin,  .rest,
+        .dha, .dha,  .dhin, .rest,
+    ]
+    private static let kaharwaTheka: [TablaBol] = [
+        .dha, .ge, .na,   .tin,
+        .na,  .ke, .dhin, .na,
     ]
 }

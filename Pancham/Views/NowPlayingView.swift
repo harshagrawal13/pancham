@@ -416,11 +416,8 @@ struct NowPlayingView: View {
             HStack {
                 Text("Beat").font(Theme.ui(12)).foregroundStyle(Theme.ink)
                 Spacer()
-                Picker("", selection: Binding(
-                    get: { playback.beat.available(in: composition.taal) },
-                    set: { playback.beat = $0 }
-                )) {
-                    ForEach(PlaybackEngine.Beat.allCases.filter { $0.available(in: composition.taal) == $0 }) { beat in
+                Picker("", selection: $playback.beat) {
+                    ForEach(PlaybackEngine.Beat.allCases) { beat in
                         Text(beat.rawValue).tag(beat)
                     }
                 }
@@ -429,7 +426,7 @@ struct NowPlayingView: View {
                 .frame(width: 170, alignment: .trailing)
             }
 
-            switch playback.beat.available(in: composition.taal) {
+            switch playback.beat {
             case .tabla: beatVolume("Tabla", $playback.tablaVolume)
             case .click: beatVolume("Click", $playback.metronomeVolume)
             case .off:   EmptyView()

@@ -108,11 +108,6 @@ final class PlaybackEngine {
         case off = "Off"
 
         var id: String { rawValue }
-
-        /// The beat this taal can have: the click stands in where there is no theka.
-        func available(in taal: TaalID) -> Beat {
-            self == .tabla && taal.theka == nil ? .click : self
-        }
     }
 
     static let defaultBPM: Double = 120
@@ -779,8 +774,7 @@ final class PlaybackEngine {
         let beatDur = 60.0 / max(1, bpm)
         let units = composition.performanceUnits()
         let markers = composition.taal.markers
-        let beat = beat.available(in: composition.taal)
-        let theka = beat == .tabla ? composition.taal.theka : nil
+        let theka = beat == .tabla ? composition.taal.theka : []
 
         var notes: [(pitch: UInt8, start: Double, dur: Double)] = []
         var events: [ScheduledEvent] = []
@@ -810,10 +804,15 @@ final class PlaybackEngine {
                 ))
 
                 let marker = ci < markers.count ? markers[ci] : ""
-                if let theka, ci < theka.count {
+                if ci < theka.count {
                     let strokes = theka[ci].strokes(marker: marker, beat: matra)
-                    events.append(ScheduledEvent(time: cellStart, order: 2, action: .tabla(strokes, damping: ringing)))
-                    ringing = strokes
+                    if !strokes.isEmpty {
+                        // The bass alone leaves the dayan ringing; any other bol damps both drums.
+                        let bassAlone = strokes.allSatisfy { $0.drum == .bayan }
+                        let damping = bassAlone ? ringing.filter { $0.drum == .bayan } : ringing
+                        events.append(ScheduledEvent(time: cellStart, order: 2, action: .tabla(strokes, damping: damping)))
+                        ringing = ringing.filter { !damping.contains($0) } + strokes
+                    }
                 } else if beat == .click {
                     events.append(ScheduledEvent(
                         time: cellStart,
