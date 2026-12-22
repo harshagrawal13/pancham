@@ -160,8 +160,12 @@ final class LibraryWorkspace {
 
     // MARK: - Autosave & Flush
 
+    /// Asked about the loaded file, not the selection (`isReadOnly`): when switching, the selection already
+    /// points at the next notation while this one still has typing to save.
+    private func canSave(_ url: URL) -> Bool { loadError == nil && canEdit(url: url) }
+
     private func handleMutation() {
-        guard let url = loadedURL, !isReadOnly else { return }
+        guard let url = loadedURL, canSave(url) else { return }
         unsavedURL = url
         saveTask?.cancel()
         saveTask = Task { [weak self] in
@@ -180,7 +184,7 @@ final class LibraryWorkspace {
     func flushEdits() {
         saveTask?.cancel()
         saveTask = nil
-        guard let url = unsavedURL, url == loadedURL, !isReadOnly else {
+        guard let url = unsavedURL, url == loadedURL, canSave(url) else {
             unsavedURL = nil
             return
         }
