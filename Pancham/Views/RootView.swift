@@ -185,9 +185,6 @@ struct LibraryEditor: View {
                 ws.loadSelected()
             }
         }
-        .onChange(of: ws.engine.fileChanges) { _, changes in
-            ws.filesChangedBySync(changes.urls)
-        }
         .onChange(of: prefs.pendingOpenURLs) { _, _ in
             consumePendingURLs()
         }

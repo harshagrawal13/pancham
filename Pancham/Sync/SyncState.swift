@@ -127,8 +127,9 @@ struct AccountStorage: Sendable {
     func moveItem(from src: URL, to dst: URL) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: dst.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let srcPath = Self.canonicalPath(src)
-        let dstPath = Self.canonicalPath(dst)
+        // Compared as spelled: on a case-insensitive disk the real path of "yaman" is that of "Yaman".
+        let srcPath = src.standardizedFileURL.path
+        let dstPath = dst.standardizedFileURL.path
         if srcPath == dstPath { return }
         if srcPath.lowercased() == dstPath.lowercased() {
             let tmp = dst.deletingLastPathComponent()
@@ -226,8 +227,9 @@ struct SyncEntry: Codable, Equatable, Sendable {
     /// Set when the server permanently rejected these exact bytes/name/folder.
     var failedKey: String?
     var failedMessage: String?
-    /// Hash of a push whose response may have been lost; prevents false self-conflicts on pull.
-    var inflightHash: String?
+    /// Hashes of the last few pushes whose answers never arrived, so that finding one of them on the
+    /// server is recognised as our own work and not a conflict.
+    var inflightHashes: [String]?
 }
 
 struct PendingDelete: Codable, Equatable, Sendable {

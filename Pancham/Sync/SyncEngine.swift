@@ -50,6 +50,9 @@ final class SyncEngine {
 
     /// Editor hook: synchronously write any debounced typing before sync reads or replaces a file.
     @ObservationIgnored var flushEdits: (() -> Void)?
+    /// Editor hook, called in the same turn that files are replaced. If it ran later, the editor could
+    /// write its old text over the version that was just pulled.
+    @ObservationIgnored var onFilesChanged: (([URL]) -> Void)?
 
     #if DEBUG
     /// Test hook: let the next push reach the server, then behave as if the response was lost.
@@ -66,6 +69,7 @@ final class SyncEngine {
     @ObservationIgnored private var waiters: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var kickTask: Task<Void, Never>?
+    @ObservationIgnored private var passTask: Task<Void, Never>?
     @ObservationIgnored private var problems: [String: String] = [:]
     @ObservationIgnored private var stashedForDelete: [UUID: Data] = [:]
     @ObservationIgnored private var lockFD: Int32 = -1
@@ -116,6 +120,8 @@ final class SyncEngine {
         loop = nil
         kickTask?.cancel()
         kickTask = nil
+        passTask?.cancel()
+        passTask = nil
         releaseLock()
     }
 
@@ -128,7 +134,8 @@ final class SyncEngine {
                 return
             }
             guard let self, !Task.isCancelled else { return }
-            await self.syncNow()
+            // Its own task, so that the next kick only cancels a waiting timer and never a request in flight.
+            self.passTask = Task { [weak self] in await self?.syncNow() }
         }
     }
 
@@ -204,20 +211,22 @@ final class SyncEngine {
         flushEdits?()
 
         do {
+            // Without an account nothing is editable, and queued deletes would be dropped as "not ours".
+            guard session.account != nil else { throw RemoteError.signedOut }
+
             let scannedNew = await scanLocalFiles()
             if scannedNew { persist() }
 
             if dropMissingEntries() { persist() }
 
             if !state.hasPulled {
-                try await pull()
-                state.hasPulled = true
+                state.hasPulled = try await pull()
                 persist()
             }
 
             try await pushDeletes()
             try await pushAll()
-            try await pull()
+            _ = try await pull()
 
             persist()
             lastSynced = Date()
@@ -273,8 +282,11 @@ final class SyncEngine {
             guard let rel = storage.relative(url) else { return }
             let prefix = rel + "/"
             for e in state.entries.values where e.path == rel || e.path.hasPrefix(prefix) {
-                let fileURL = storage.url(forRelative: e.path)
-                if let data = try? Data(contentsOf: fileURL) {
+                stashedForDelete[e.docID] = nil
+                // Only unsynced edits travel with the delete: sending an unchanged old copy would bury a
+                // newer version saved on another Mac.
+                if let data = try? Data(contentsOf: storage.url(forRelative: e.path)),
+                   AccountStorage.canonicalHash(data) != e.syncedHash {
                     stashedForDelete[e.docID] = data
                 }
             }
@@ -367,88 +379,49 @@ final class SyncEngine {
 
     // MARK: - Push
 
+    /// Each delete leaves the queue only once it is settled, so whatever stops a pass, the rest stay queued.
     private func pushDeletes() async throws {
-        var remaining: [PendingDelete] = []
-        var idx = 0
-        while idx < state.pendingDeletes.count {
-            let p = state.pendingDeletes[idx]
-            idx += 1
-            guard canEdit(p.scope) else { continue }
-
-            // Only attach stashed content if it is valid JSON; corrupt/unparseable bytes must not block deletion.
-            let validContent: Data? = p.content.flatMap { data in
-                (try? JSONSerialization.jsonObject(with: data)) != nil ? data : nil
+        for p in state.pendingDeletes {
+            if canEdit(p.scope) {
+                do {
+                    try await sendDelete(p)
+                } catch RemoteError.notFound, RemoteError.forbidden {
+                    // Already gone on the server, or no longer ours to delete.
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch let error as RemoteError where error.disposition == .stopPass {
+                    throw error
+                } catch {
+                    problems[p.docID.uuidString] = "“\(p.name)” couldn't be deleted: \(error.localizedDescription)"
+                    continue
+                }
             }
+            state.pendingDeletes.removeAll { $0 == p }
+            persist()
+        }
+    }
 
-            var currentBase = p.rev
-            func attemptDelete(content: Data?) async throws {
+    private func sendDelete(_ p: PendingDelete) async throws {
+        func send(_ content: Data?) async throws {
+            func save(base: Int) async throws {
                 _ = try await api.save(
-                    id: p.docID,
-                    base: currentBase,
-                    name: p.name,
-                    folder: p.folder,
-                    content: content,
-                    deleted: true,
-                    scope: p.scope
+                    id: p.docID, base: base, name: p.name, folder: p.folder, content: content, deleted: true, scope: p.scope
                 )
             }
-
             do {
-                do {
-                    try await attemptDelete(content: validContent)
-                } catch RemoteError.conflict(let head) {
-                    currentBase = head
-                    try await attemptDelete(content: validContent)
-                }
-            } catch RemoteError.rejected where validContent != nil {
-                // Server rejected the stashed content (e.g. size/constraint) — still delete with content: nil.
-                do {
-                    do {
-                        try await attemptDelete(content: nil)
-                    } catch RemoteError.conflict(let head) {
-                        currentBase = head
-                        try await attemptDelete(content: nil)
-                    }
-                } catch RemoteError.notFound, RemoteError.forbidden {
-                    // Already gone or no longer editable.
-                } catch RemoteError.offline {
-                    remaining.append(p)
-                    remaining.append(contentsOf: state.pendingDeletes[idx...])
-                    state.pendingDeletes = remaining
-                    persist()
-                    throw RemoteError.offline
-                } catch RemoteError.signedOut {
-                    remaining.append(p)
-                    remaining.append(contentsOf: state.pendingDeletes[idx...])
-                    state.pendingDeletes = remaining
-                    persist()
-                    throw RemoteError.signedOut
-                } catch {
-                    problems[p.docID.uuidString] = error.localizedDescription
-                    remaining.append(p)
-                }
-            } catch RemoteError.notFound, RemoteError.forbidden {
-                // Already gone on server or lost permission.
-            } catch RemoteError.offline {
-                remaining.append(p)
-                remaining.append(contentsOf: state.pendingDeletes[idx...])
-                state.pendingDeletes = remaining
-                persist()
-                throw RemoteError.offline
-            } catch RemoteError.signedOut {
-                remaining.append(p)
-                remaining.append(contentsOf: state.pendingDeletes[idx...])
-                state.pendingDeletes = remaining
-                persist()
-                throw RemoteError.signedOut
-            } catch {
-                problems[p.docID.uuidString] = error.localizedDescription
-                remaining.append(p)
+                try await save(base: p.rev)
+            } catch RemoteError.conflict(let head) {
+                try await save(base: head)          // changed elsewhere: the delete stands, the edit is in the history
             }
         }
-        if state.pendingDeletes != remaining {
-            state.pendingDeletes = remaining
-            persist()
+        // Unsynced text the server can't take (not valid JSON, too large) must not block the delete.
+        guard let content = p.content, (try? JSONSerialization.jsonObject(with: content)) != nil else {
+            return try await send(nil)
+        }
+        do {
+            try await send(content)
+        } catch RemoteError.rejected {
+            try await send(nil)
         }
     }
 
@@ -478,13 +451,13 @@ final class SyncEngine {
             return (data, AccountStorage.canonicalHash(data))
         }.value
         guard let (data, hash) = readResult else { return }
+        // Renamed or deleted while it was being read: the next pass sees it as it is now.
+        guard let current = state.entries[key], current.path == e.path else { return }
+        e = current
 
         // If bytes and metadata match what's already synced, record the stamp so future 30s passes skip I/O.
         if e.rev > 0, !metaChanged, hash == e.syncedHash {
-            if e.syncedStamp != stamp {
-                e.syncedStamp = stamp
-                state.entries[key] = e
-            }
+            state.entries[key]?.syncedStamp = stamp
             return
         }
 
@@ -494,14 +467,11 @@ final class SyncEngine {
             return
         }
 
-        // Record inflightHash only if none is already pending (preserve the hash of a previously
-        // dropped response so a subsequent local edit recognizes our own committed head on conflict).
-        let previousInflight = e.inflightHash
-        if e.inflightHash == nil {
-            e.inflightHash = hash
-            state.entries[key] = e
-            persist()
-        }
+        // Written down before the request, so that if its answer is lost we can still recognise the
+        // server's version as our own push. Several can go unanswered in a row, so keep the last few.
+        e.inflightHashes = Array(((e.inflightHashes ?? []).filter { $0 != hash } + [hash]).suffix(5))
+        state.entries[key] = e
+        persist()
 
         do {
             let res = try await api.save(
@@ -521,29 +491,34 @@ final class SyncEngine {
             }
             #endif
 
-            // Re-read entry in case a rename happened while save was in flight.
-            var updated = state.entries[key] ?? e
+            // Re-read the entry: it may have been renamed or deleted while the save was in flight.
+            guard var updated = state.entries[key] else {
+                if !state.pendingDeletes.contains(where: { $0.docID == e.docID }) {
+                    // Deleted during its first push: it exists on the server now, so delete it there too.
+                    state.pendingDeletes.append(PendingDelete(
+                        docID: e.docID, scope: e.scope, rev: res.rev, name: meta.name, folder: meta.folder, content: nil
+                    ))
+                    rerun = true
+                }
+                persist()
+                return
+            }
             updated.rev = res.rev
             updated.syncedHash = hash
             updated.syncedName = meta.name
             updated.syncedFolder = meta.folder
-            updated.syncedStamp = AccountStorage.stamp(storage.url(forRelative: updated.path))
+            // The stamp from before the file was read: an edit made since then must still look unsynced.
+            updated.syncedStamp = stamp
             updated.failedKey = nil
             updated.failedMessage = nil
-            updated.inflightHash = nil
+            updated.inflightHashes = nil
             state.entries[key] = updated
             persist()
         } catch RemoteError.conflict {
-            try await resolveConflict(
-                key: key,
-                localData: data,
-                localHash: hash,
-                previousInflightHash: previousInflight,
-                pushedName: meta.name,
-                pushedFolder: meta.folder
-            )
+            try await resolveConflict(key: key, name: meta.name, localHash: hash, localStamp: stamp)
         } catch RemoteError.notFound {
             // The server has never heard of this docID (e.g. stale cache): detach and push as a new notation.
+            guard let e = state.entries[key] else { return }
             let newID = UUID()
             state.entries.removeValue(forKey: key)
             state.entries[newID.uuidString] = SyncEntry(
@@ -555,10 +530,10 @@ final class SyncEngine {
             persist()
             try await pushEntry(key: newID.uuidString)
         } catch RemoteError.rejected(_, let msg) {
-            var updated = state.entries[key] ?? e
+            guard var updated = state.entries[key] else { return }
             updated.failedKey = attemptKey
             updated.failedMessage = msg
-            updated.inflightHash = nil
+            updated.inflightHashes = nil
             state.entries[key] = updated
             problems[key] = msg
             persist()
@@ -568,62 +543,46 @@ final class SyncEngine {
             throw RemoteError.offline
         } catch RemoteError.signedOut {
             throw RemoteError.signedOut
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             problems[key] = error.localizedDescription
         }
     }
 
-    private func resolveConflict(
-        key: String,
-        localData: Data,
-        localHash: String,
-        previousInflightHash: String?,
-        pushedName: String,
-        pushedFolder: String
-    ) async throws {
-        guard let e = state.entries[key] else { return }
-        guard let head = try await api.head(of: e.docID) else { return }
+    private func resolveConflict(key: String, name: String, localHash: String, localStamp: String) async throws {
+        guard let docID = state.entries[key]?.docID else { return }
+        guard let head = try await api.head(of: docID) else {
+            problems[key] = "“\(name)” couldn't be synced: the server won't show its current version"
+            return
+        }
+        guard var e = state.entries[key] else { return }
 
         if !head.deleted, let headData = head.content {
-            let headHash = await Task.detached(priority: .userInitiated) {
-                AccountStorage.canonicalHash(headData)
-            }.value
-            if headHash == localHash {
-                // Content is identical — adopt server rev while keeping server's actual name/folder
-                // so any in-flight local rename is still pushed next pass.
-                var updated = state.entries[key] ?? e
-                updated.rev = head.rev
-                updated.syncedHash = headHash
-                updated.syncedName = head.name
-                updated.syncedFolder = head.folder
-                updated.syncedStamp = AccountStorage.stamp(storage.url(forRelative: updated.path))
-                updated.inflightHash = nil
-                updated.failedKey = nil
-                updated.failedMessage = nil
-                state.entries[key] = updated
+            let headHash = AccountStorage.canonicalHash(headData)
+            let isOurs = headHash == localHash
+            if isOurs || e.inflightHashes?.contains(headHash) == true {
+                // The server already holds this text, or an earlier push of ours whose answer was lost.
+                // Continue from there. Keeping the server's name and folder means a local rename still goes out.
+                e.rev = head.rev
+                e.syncedHash = headHash
+                e.syncedName = head.name
+                e.syncedFolder = head.folder
+                e.syncedStamp = isOurs ? localStamp : nil
+                e.inflightHashes = nil
+                e.failedKey = nil
+                e.failedMessage = nil
+                state.entries[key] = e
                 persist()
-                return
-            }
-
-            if let prev = previousInflightHash, headHash == prev {
-                // Server's head is our own prior push whose response was lost in transit.
-                // Advance base rev to `head.rev` and re-push our newer local edit cleanly — no conflict!
-                var updated = state.entries[key] ?? e
-                updated.rev = head.rev
-                updated.syncedHash = headHash
-                updated.syncedName = head.name
-                updated.syncedFolder = head.folder
-                updated.inflightHash = nil
-                state.entries[key] = updated
-                persist()
-                try await pushEntry(key: key)
+                if !isOurs { try await pushEntry(key: key) }
                 return
             }
         }
 
+        flushEdits?()
         var claimed = Set(state.entries.values.map { $0.path.lowercased() })
         var touched: [URL] = []
-        await applyRemote(head, claimedLowercased: &claimed, touched: &touched, forceKeepingLocalCopy: true)
+        applyRemote(head, claimedLowercased: &claimed, touched: &touched, forceKeepingLocalCopy: true)
         if !touched.isEmpty {
             notifyFileChanges(touched)
         }
@@ -632,251 +591,162 @@ final class SyncEngine {
 
     // MARK: - Pull
 
-    private func pull() async throws {
-        var touched: [URL] = []
-        var claimed = Set(state.entries.values.map { $0.path.lowercased() })
-
+    /// Applies the server's change feed. False if it stopped early because a notation couldn't be written.
+    private func pull() async throws -> Bool {
         while true {
             let batch = try await api.feed(after: state.cursor, limit: 50)
-            if batch.isEmpty { break }
+            if batch.isEmpty { return true }
 
-            // Flush any edits typed right before applying remote changes.
+            // Write out what was typed while we waited. From here until the editor has been told about the
+            // changes there is no suspension point, so no typing can slip in and be overwritten.
             flushEdits?()
-
+            var touched: [URL] = []
+            var claimed = Set(state.entries.values.map { $0.path.lowercased() })
+            var complete = true
             for doc in batch {
-                await applyRemote(doc, claimedLowercased: &claimed, touched: &touched, forceKeepingLocalCopy: false)
-                if doc.seq > state.cursor {
-                    state.cursor = doc.seq
+                guard applyRemote(doc, claimedLowercased: &claimed, touched: &touched, forceKeepingLocalCopy: false) else {
+                    // Leave the cursor before it, so that it is fetched again on the next pass.
+                    state.cursor = max(state.cursor, doc.seq - 1)
+                    complete = false
+                    break
                 }
+                state.cursor = max(state.cursor, doc.seq)
             }
             persist()
-            if batch.count < 50 { break }
-        }
-
-        if !touched.isEmpty {
-            notifyFileChanges(touched)
+            if !touched.isEmpty {
+                notifyFileChanges(touched)
+            }
+            if !complete { return false }
+            if batch.count < 50 { return true }
         }
     }
 
+    /// Writes one server notation into the cache. False if it couldn't be written.
+    /// Synchronous on purpose: see `pull()`.
+    @discardableResult
     private func applyRemote(
         _ doc: RemoteDoc,
         claimedLowercased: inout Set<String>,
         touched: inout [URL],
         forceKeepingLocalCopy: Bool
-    ) async {
+    ) -> Bool {
         let key = doc.id.uuidString
-        let rootDir = storage.root(for: doc.scope)
+        let targetDir = storage.directory(storage.root(for: doc.scope), folder: doc.folder)
+        let safeName = sanitizeFileName(doc.name)
 
-        // 1. Existing entry for this docID
-        if var e = state.entries[key] {
-            if doc.rev <= e.rev && !forceKeepingLocalCopy {
-                return
+        guard let e = state.entries[key] else {
+            return addRemote(doc, in: targetDir, name: safeName, claimedLowercased: &claimedLowercased, touched: &touched)
+        }
+        if doc.rev <= e.rev && !forceKeepingLocalCopy { return true }
+
+        let oldURL = storage.url(forRelative: e.path)
+        let unsyncedHash = unsyncedContentHash(entry: e, url: oldURL)
+
+        if doc.deleted {
+            state.entries.removeValue(forKey: key)
+            touched.append(oldURL)
+            if unsyncedHash != nil, !forceKeepingLocalCopy {
+                // Edited here, deleted elsewhere: the edits become a notation of their own, at the same path.
+                let newID = UUID()
+                state.entries[newID.uuidString] = SyncEntry(docID: newID, scope: e.scope, path: e.path, rev: 0)
+                rerun = true
+                return true
             }
-            let oldURL = storage.url(forRelative: e.path)
-            let localDirty = await isLocallyDirty(entry: e, url: oldURL)
-
-            if doc.deleted {
-                if localDirty {
-                    if forceKeepingLocalCopy {
-                        keepAsConflictedCopy(from: oldURL, entry: e, claimedLowercased: &claimedLowercased, touched: &touched)
-                        try? FileManager.default.removeItem(at: oldURL)
-                        touched.append(oldURL)
-                    } else {
-                        // Detach as a brand-new local notation at its current path so user's edit is preserved.
-                        let newID = UUID()
-                        state.entries[newID.uuidString] = SyncEntry(
-                            docID: newID,
-                            scope: e.scope,
-                            path: e.path,
-                            rev: 0
-                        )
-                        touched.append(oldURL)
-                    }
-                    state.entries.removeValue(forKey: key)
-                    claimedLowercased.remove(e.path.lowercased())
-                } else {
-                    try? FileManager.default.removeItem(at: oldURL)
-                    state.entries.removeValue(forKey: key)
-                    claimedLowercased.remove(e.path.lowercased())
-                    touched.append(oldURL)
-                }
-                return
-            }
-
-            guard let remoteData = doc.content else { return }
-            let remoteHash = await Task.detached(priority: .userInitiated) {
-                AccountStorage.canonicalHash(remoteData)
-            }.value
-
-            // If local is dirty, check if the local bytes are actually identical to remote (e.g., our own lost push response).
-            if localDirty {
-                let localHash: String? = await Task.detached(priority: .userInitiated) {
-                    guard let d = try? Data(contentsOf: oldURL) else { return nil }
-                    return AccountStorage.canonicalHash(d)
-                }.value
-
-                if localHash == remoteHash {
-                    // Same content — no conflict! Just adopt remote rev/location.
-                    e.rev = doc.rev
-                    e.scope = doc.scope
-                    e.syncedHash = remoteHash
-                    e.syncedName = doc.name
-                    e.syncedFolder = doc.folder
-                    e.inflightHash = nil
-                    e.failedKey = nil
-                    e.failedMessage = nil
-                    if let targetURL = moveIfNeeded(oldURL: oldURL, doc: doc, rootDir: rootDir, claimedLowercased: &claimedLowercased) {
-                        if let rel = storage.relative(targetURL) {
-                            claimedLowercased.remove(e.path.lowercased())
-                            e.path = rel
-                            claimedLowercased.insert(rel.lowercased())
-                        }
-                        e.syncedStamp = AccountStorage.stamp(targetURL)
-                        touched.append(oldURL)
-                        if targetURL != oldURL { touched.append(targetURL) }
-                    } else {
-                        e.syncedStamp = AccountStorage.stamp(oldURL)
-                    }
-                    state.entries[key] = e
-                    return
-                }
-
-                // True conflict: preserve local edits as a conflicted copy, then write server version.
+            if unsyncedHash != nil {
                 keepAsConflictedCopy(from: oldURL, entry: e, claimedLowercased: &claimedLowercased, touched: &touched)
             }
-
-            // Write server version to the wanted location.
-            let targetDir = storage.directory(rootDir, folder: doc.folder)
-            let safeName = sanitizeFileName(doc.name)
-            let wantedURL = storage.uniqueURL(
-                in: targetDir,
-                base: safeName,
-                claimedLowercased: claimedLowercased,
-                ignoring: oldURL
-            )
-
-            do {
-                if AccountStorage.canonicalPath(oldURL) != AccountStorage.canonicalPath(wantedURL) {
-                    if FileManager.default.fileExists(atPath: oldURL.path) {
-                        try storage.moveItem(from: oldURL, to: wantedURL)
-                    }
-                    claimedLowercased.remove(e.path.lowercased())
-                    touched.append(oldURL)
-                }
-                try storage.write(remoteData, to: wantedURL)
-                let newRel = storage.relative(wantedURL) ?? e.path
-                e.path = newRel
-                e.scope = doc.scope
-                e.rev = doc.rev
-                e.syncedHash = remoteHash
-                e.syncedName = doc.name
-                e.syncedFolder = doc.folder
-                e.syncedStamp = AccountStorage.stamp(wantedURL)
-                e.inflightHash = nil
-                e.failedKey = nil
-                e.failedMessage = nil
-                state.entries[key] = e
-                claimedLowercased.insert(newRel.lowercased())
-                touched.append(wantedURL)
-            } catch {
-                problems[key] = error.localizedDescription
-            }
-            return
+            try? FileManager.default.removeItem(at: oldURL)
+            claimedLowercased.remove(e.path.lowercased())
+            return true
         }
 
-        // 2. Unseen docID
-        if doc.deleted { return }
-        guard let remoteData = doc.content else { return }
-        let remoteHash = await Task.detached(priority: .userInitiated) {
-            AccountStorage.canonicalHash(remoteData)
-        }.value
-
-        // Check if an unpushed (rev == 0) local entry at the same name/folder has identical JSON (adopt it).
-        let safeName = sanitizeFileName(doc.name)
-        let targetDir = storage.directory(rootDir, folder: doc.folder)
-        let idealURL = targetDir.appendingPathComponent(safeName).appendingPathExtension("pancham")
-        if let idealRel = storage.relative(idealURL),
-           let (unpushedKey, unpushed) = state.entries.first(where: {
-               $0.value.rev == 0 && $0.value.path.lowercased() == idealRel.lowercased()
-           }) {
-            let localHash: String? = await Task.detached(priority: .userInitiated) {
-                guard let d = try? Data(contentsOf: idealURL) else { return nil }
-                return AccountStorage.canonicalHash(d)
-            }.value
-            if localHash == remoteHash {
-                state.entries.removeValue(forKey: unpushedKey)
-                state.entries[key] = SyncEntry(
-                    docID: doc.id,
-                    scope: doc.scope,
-                    path: unpushed.path,
-                    rev: doc.rev,
-                    syncedHash: remoteHash,
-                    syncedName: doc.name,
-                    syncedFolder: doc.folder,
-                    syncedStamp: AccountStorage.stamp(idealURL)
-                )
-                return
-            }
+        guard let remoteData = doc.content else { return true }
+        let remoteHash = AccountStorage.canonicalHash(remoteData)
+        if let unsyncedHash, unsyncedHash != remoteHash {
+            keepAsConflictedCopy(from: oldURL, entry: e, claimedLowercased: &claimedLowercased, touched: &touched)
         }
 
-        let destURL = storage.uniqueURL(in: targetDir, base: safeName, claimedLowercased: claimedLowercased)
-        do {
-            try storage.write(remoteData, to: destURL)
-            guard let rel = storage.relative(destURL) else { return }
-            state.entries[key] = SyncEntry(
-                docID: doc.id,
-                scope: doc.scope,
-                path: rel,
-                rev: doc.rev,
-                syncedHash: remoteHash,
-                syncedName: doc.name,
-                syncedFolder: doc.folder,
-                syncedStamp: AccountStorage.stamp(destURL)
-            )
-            claimedLowercased.insert(rel.lowercased())
-            touched.append(destURL)
-        } catch {
-            problems[key] = error.localizedDescription
-        }
-    }
-
-    private func moveIfNeeded(
-        oldURL: URL,
-        doc: RemoteDoc,
-        rootDir: URL,
-        claimedLowercased: inout Set<String>
-    ) -> URL? {
-        let targetDir = storage.directory(rootDir, folder: doc.folder)
-        let safeName = sanitizeFileName(doc.name)
-        let wanted = storage.uniqueURL(
-            in: targetDir,
-            base: safeName,
-            claimedLowercased: claimedLowercased,
-            ignoring: oldURL
+        let wantedURL = storage.uniqueURL(
+            in: targetDir, base: safeName, claimedLowercased: claimedLowercased, ignoring: oldURL
         )
-        if AccountStorage.canonicalPath(oldURL) == AccountStorage.canonicalPath(wanted) {
-            return nil
-        }
         do {
-            try storage.moveItem(from: oldURL, to: wanted)
-            return wanted
+            try storage.write(remoteData, to: oldURL)
+            if oldURL.path != wantedURL.path {
+                try storage.moveItem(from: oldURL, to: wantedURL)
+                touched.append(oldURL)
+            }
         } catch {
-            return nil
-        }
-    }
-
-    private func isLocallyDirty(entry e: SyncEntry, url: URL) async -> Bool {
-        guard FileManager.default.fileExists(atPath: url.path) else { return false }
-        if e.rev == 0 { return true }
-        if let stamp = AccountStorage.stamp(url), stamp == e.syncedStamp {
+            problems[key] = "“\(doc.name)” couldn't be saved to this Mac: \(error.localizedDescription)"
             return false
         }
-        let localHash: String? = await Task.detached(priority: .userInitiated) {
-            guard let data = try? Data(contentsOf: url) else { return nil }
-            return AccountStorage.canonicalHash(data)
-        }.value
-        guard let localHash else { return false }
-        return localHash != e.syncedHash
+        claimedLowercased.remove(e.path.lowercased())
+        track(doc, at: wantedURL, hash: remoteHash, claimedLowercased: &claimedLowercased)
+        touched.append(wantedURL)
+        return true
+    }
+
+    /// A server notation this cache has no entry for.
+    private func addRemote(
+        _ doc: RemoteDoc,
+        in targetDir: URL,
+        name: String,
+        claimedLowercased: inout Set<String>,
+        touched: inout [URL]
+    ) -> Bool {
+        guard !doc.deleted, let remoteData = doc.content else { return true }
+        let remoteHash = AccountStorage.canonicalHash(remoteData)
+
+        // The same notation is already here but was never pushed (the sync state was lost): adopt the file.
+        let idealURL = targetDir.appendingPathComponent(name).appendingPathExtension("pancham")
+        if let idealRel = storage.relative(idealURL)?.lowercased(),
+           let (unpushedKey, unpushed) = state.entries.first(where: {
+               $0.value.rev == 0 && $0.value.path.lowercased() == idealRel
+           }) {
+            let localURL = storage.url(forRelative: unpushed.path)
+            if let local = try? Data(contentsOf: localURL), AccountStorage.canonicalHash(local) == remoteHash {
+                state.entries.removeValue(forKey: unpushedKey)
+                track(doc, at: localURL, hash: remoteHash, claimedLowercased: &claimedLowercased)
+                return true
+            }
+        }
+
+        let destURL = storage.uniqueURL(in: targetDir, base: name, claimedLowercased: claimedLowercased)
+        do {
+            try storage.write(remoteData, to: destURL)
+        } catch {
+            problems[doc.id.uuidString] = "“\(doc.name)” couldn't be saved to this Mac: \(error.localizedDescription)"
+            return false
+        }
+        track(doc, at: destURL, hash: remoteHash, claimedLowercased: &claimedLowercased)
+        touched.append(destURL)
+        return true
+    }
+
+    /// Records that the file at `url` now matches `doc`. The name and folder come from the file: where it had
+    /// to differ from the server's ("Song 2"), that is not a rename to push back.
+    private func track(_ doc: RemoteDoc, at url: URL, hash: String, claimedLowercased: inout Set<String>) {
+        guard let rel = storage.relative(url) else { return }
+        let meta = AccountStorage.split(relative: rel)
+        state.entries[doc.id.uuidString] = SyncEntry(
+            docID: doc.id,
+            scope: doc.scope,
+            path: rel,
+            rev: doc.rev,
+            syncedHash: hash,
+            syncedName: meta?.name ?? doc.name,
+            syncedFolder: meta?.folder ?? doc.folder,
+            syncedStamp: AccountStorage.stamp(url)
+        )
+        claimedLowercased.insert(rel.lowercased())
+    }
+
+    /// The hash of the file's content if it holds edits the server hasn't seen, else nil.
+    private func unsyncedContentHash(entry e: SyncEntry, url: URL) -> String? {
+        guard canEdit(e.scope) else { return nil }          // read-only here: the server's version wins
+        if let stamp = AccountStorage.stamp(url), e.rev > 0, stamp == e.syncedStamp { return nil }
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let hash = AccountStorage.canonicalHash(data)
+        return e.rev > 0 && hash == e.syncedHash ? nil : hash
     }
 
     private func keepAsConflictedCopy(
@@ -920,6 +790,7 @@ final class SyncEngine {
 
     func notifyFileChanges(_ urls: [URL]) {
         fileChanges = FileChanges(token: fileChanges.token + 1, urls: urls)
+        onFilesChanged?(urls)
     }
 
     func persist() {

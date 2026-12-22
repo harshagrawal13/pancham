@@ -47,11 +47,12 @@ enum SwaraParser {
             }
         }
 
+        let parsed = tokens
         cacheLock.withLock { cache in
             if cache.count >= maxCacheEntries {
                 cache.removeAll(keepingCapacity: true)
             }
-            cache[trimmed] = tokens
+            cache[trimmed] = parsed
         }
         return tokens
     }

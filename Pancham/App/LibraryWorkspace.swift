@@ -5,9 +5,9 @@ import Observation
 ///
 /// Design invariants:
 /// - Mutations are reported synchronously via `composition.onMutation` (no observation tree walks or Task gaps).
-/// - Debounced autosaves encode on MainActor and write atomically off MainActor.
-/// - `flushEdits()` writes synchronously before sync reads, file switches, renames, or app termination.
-/// - `delete(_:)` cancels pending saves and clears state *before* trashing, so deleted files can never resurrect.
+/// - Every save goes through `flushEdits()`, which writes synchronously: 350 ms after typing stops, and before sync reads, file switches, renames, or app termination.
+/// - `delete(_:)` flushes, then clears state *before* trashing: the last typing goes with the delete, and no
+///   later save can bring the file back.
 /// - `rename(_:to:)` flushes *before* moving and updates `loadedURL`/`selectedURL` in-place.
 @MainActor @Observable
 final class LibraryWorkspace {
@@ -51,6 +51,7 @@ final class LibraryWorkspace {
         library.onEvent = { [weak self] event in self?.engine.libraryEvent(event) }
         global.onEvent = { [weak self] event in self?.engine.libraryEvent(event) }
         engine.flushEdits = { [weak self] in self?.flushEdits() }
+        engine.onFilesChanged = { [weak self] urls in self?.filesChangedBySync(urls) }
     }
 
     var isSelectedGlobal: Bool {
@@ -153,6 +154,8 @@ final class LibraryWorkspace {
 
     private func detachComposition() {
         composition.onMutation = nil
+        // The window's undo manager outlives this notation and does not retain it.
+        composition.undoManager?.removeAllActions(withTarget: composition)
     }
 
     // MARK: - Autosave & Flush
@@ -168,39 +171,12 @@ final class LibraryWorkspace {
                 return
             }
             guard let self, !Task.isCancelled else { return }
-            await self.saveDebounced()
+            self.flushEdits()
         }
     }
 
-    /// Background atomic write for debounced autosave (encodes on MainActor, writes off MainActor).
-    private func saveDebounced() async {
-        saveTask = nil
-        guard let url = unsavedURL, url == loadedURL, !isReadOnly else { return }
-        guard let data = try? CompositionStore.encode(composition) else { return }
-        let comp = self.composition
-        unsavedURL = nil
-
-        let targetLibrary = storage.isGlobal(url) ? global : library
-        targetLibrary.updateSummary(for: url, composition: comp)
-
-        let writeError: Error? = await Task.detached(priority: .utility) {
-            do {
-                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try data.write(to: url, options: .atomic)
-                return nil
-            } catch {
-                return error
-            }
-        }.value
-
-        if let writeError {
-            flash("Couldn't save: \(writeError.localizedDescription)")
-        } else {
-            engine.kick()
-        }
-    }
-
-    /// Synchronous save called before sync reads/pulls, file switches, renames, and app termination.
+    /// Writes unsaved typing to its file now. Always synchronous: a write still under way in the background
+    /// could land after a newer save, or bring back a file that was just renamed or deleted.
     func flushEdits() {
         saveTask?.cancel()
         saveTask = nil
@@ -208,9 +184,9 @@ final class LibraryWorkspace {
             unsavedURL = nil
             return
         }
-        unsavedURL = nil
         do {
             try CompositionStore.save(composition, to: url)
+            unsavedURL = nil                // kept on failure, so that the next flush tries again
             let targetLibrary = storage.isGlobal(url) ? global : library
             targetLibrary.updateSummary(for: url, composition: composition)
             engine.kick()
@@ -284,8 +260,8 @@ final class LibraryWorkspace {
         let affectsLoaded = loadedURL.map { $0 == target || $0.path.hasPrefix(target.path + "/") } ?? false
         let affectsSelected = selectedURL.map { $0 == target || $0.path.hasPrefix(target.path + "/") } ?? false
 
-        // Cancel pending saves and clear unsavedURL BEFORE trashing so the deleted file can never resurrect.
         if affectsLoaded {
+            flushEdits()
             saveTask?.cancel()
             saveTask = nil
             unsavedURL = nil

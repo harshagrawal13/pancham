@@ -613,6 +613,98 @@ final class SyncIntegrationTests: XCTestCase {
         XCTAssertEqual(docs.first?.rev, 2)
     }
 
+    // MARK: Changes made while a request is in flight
+
+    /// Starts a sync and returns once it has sent the push for `file` (its hash is written down just before).
+    private func startPush(_ a: Device, _ file: URL) async throws -> Task<Void, Never> {
+        let sync = Task { await a.engine.syncAndWait() }
+        for _ in 0..<20_000 {
+            if a.engine.state.entries.values.contains(where: { a.storage.url(forRelative: $0.path) == file && $0.inflightHashes != nil }) {
+                return sync
+            }
+            await Task.yield()
+        }
+        XCTFail("the push never started")
+        return sync
+    }
+
+    func testAnEditMadeDuringAPushIsStillPushed() async throws {
+        let a = try await device("me@test.dev")
+        let file = a.library("Song.pancham")
+        try write("v1", to: file)
+        let sync = try await startPush(a, file)
+        try write("v2, saved while v1 was on its way", to: file)
+        await sync.value
+        await a.engine.syncAndWait()
+        let docs = try await a.api.feed(after: 0)
+        XCTAssertEqual(try title(of: XCTUnwrap(docs.first?.content)), "v2, saved while v1 was on its way")
+    }
+
+    func testANotationDeletedDuringItsFirstPushStaysDeleted() async throws {
+        let a = try await device("me@test.dev")
+        let file = a.library("Song.pancham")
+        try write("v1", to: file)
+        let sync = try await startPush(a, file)
+        a.engine.libraryEvent(.willDelete(file))
+        try FileManager.default.removeItem(at: file)
+        a.engine.libraryEvent(.deleted(file))
+        await sync.value
+        await a.engine.syncAndWait()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        let docs = try await a.api.feed(after: 0)
+        XCTAssertEqual(docs.map(\.deleted), [true])
+    }
+
+    func testDeletingAnOldCopyKeepsTheNewerVersionInTheHistory() async throws {
+        let a = try await device("me@test.dev")
+        let b = try await device("me@test.dev")
+        let file = a.library("Song.pancham")
+        try write("start", to: file)
+        await a.engine.syncAndWait()
+        await b.engine.syncAndWait()
+        try write("B's newer edit", to: b.library("Song.pancham"))
+        await b.engine.syncAndWait()
+
+        a.engine.libraryEvent(.willDelete(file))                         // A never saw B's edit
+        try FileManager.default.removeItem(at: file)
+        a.engine.libraryEvent(.deleted(file))
+        await a.engine.syncAndWait()
+        let gone = try await a.engine.deletedNotations()
+        let head = try await a.api.head(of: XCTUnwrap(gone.first).id)
+        XCTAssertEqual(try title(of: XCTUnwrap(head?.content)), "B's newer edit")
+    }
+
+    func testANotationThatCannotBeWrittenIsFetchedAgain() async throws {
+        let a = try await device("me@test.dev")
+        let b = try await device("me@test.dev")
+        try write("wanted", to: a.library("Yaman/Song.pancham"))
+        await a.engine.syncAndWait()
+
+        let blocker = b.library("Yaman")                                 // a file where the folder should go
+        try Data().write(to: blocker)
+        await b.engine.syncAndWait()
+        guard case .failed = b.engine.status else { return XCTFail("must not say Synced: \(b.engine.status)") }
+        try FileManager.default.removeItem(at: blocker)
+        await b.engine.syncAndWait()
+        XCTAssertEqual(b.engine.status, .idle)
+        XCTAssertEqual(try title(of: Data(contentsOf: b.library("Yaman/Song.pancham"))), "wanted")
+    }
+
+    func testTwoNotationsWithOneNameAreNotRenamedOnTheServer() async throws {
+        let a = try await device("me@test.dev")
+        let b = try await device("me@test.dev")
+        for text in ["first", "second"] {
+            let content = try JSONSerialization.data(withJSONObject: ["title": text])
+            _ = try await a.api.save(id: UUID(), base: 0, name: "Song", folder: "", content: content)
+        }
+        for d in [a, b, a, b] { await d.engine.syncAndWait() }
+        let docs = try await a.api.feed(after: 0)
+        XCTAssertEqual(docs.map(\.name), ["Song", "Song"])
+        XCTAssertEqual(docs.map(\.rev), [1, 1])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: b.storage.libraryRoot.path).sorted(),
+                       ["Song 2.pancham", "Song.pancham"])
+    }
+
     // MARK: Helpers
 
     struct Device {

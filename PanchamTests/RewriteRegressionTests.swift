@@ -155,4 +155,97 @@ final class RewriteRegressionTests: XCTestCase {
         XCTAssertEqual(renamed.lastPathComponent, "yaman.pancham")
         XCTAssertFalse(renamed.lastPathComponent.contains("2"))
     }
+
+    // MARK: - Autosave and undo
+
+    private func workspace() -> LibraryWorkspace {
+        let nowhere = URL(string: "http://127.0.0.1:9")!
+        return LibraryWorkspace(
+            session: AuthSession(config: ServerConfig(authURL: nowhere, restURL: nowhere), directory: tempDir),
+            account: Account(id: UUID(), email: "test@example.com", isAdmin: false),
+            base: tempDir
+        )
+    }
+
+    private func open(_ name: String, in ws: LibraryWorkspace) async throws -> URL {
+        let url = try XCTUnwrap(ws.createNotation(named: name))
+        for _ in 0..<100 where ws.isLoading { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(ws.isLoading)
+        return url
+    }
+
+    func testCellsAddedByALongerTaalReportEdits() {
+        let comp = Composition(title: "Grows", taal: .kaharwa)
+        comp.changeTaal(to: .teentaal)
+        var mutations = 0
+        comp.onMutation = { mutations += 1 }
+        comp.sections[0].lines[0].cells[15].text = "N"
+        XCTAssertEqual(mutations, 1)
+    }
+
+    func testUndoingACellEditStillWorksAfterUndoingAStructuralEdit() {
+        let um = UndoManager()
+        um.groupsByEvent = false
+        let comp = Composition(title: "Undo", taal: .teentaal)
+        comp.undoManager = um
+        let focus = EditorFocusStub(comp)
+        um.beginUndoGrouping(); focus.type("S", cell: 0); um.endUndoGrouping()
+        um.beginUndoGrouping(); comp.changeTaal(to: .kaharwa); um.endUndoGrouping()
+
+        um.undo()                                       // the taal: replaces every cell object
+        XCTAssertEqual(comp.sections[0].lines[0].cells[0].text, "S")
+        um.undo()                                       // the typing
+        XCTAssertEqual(comp.sections[0].lines[0].cells[0].text, "")
+        um.redo()
+        XCTAssertEqual(comp.sections[0].lines[0].cells[0].text, "S")
+    }
+
+    func testAnAutosaveNeverLandsAfterANewerSave() async throws {
+        let ws = workspace()
+        let url = try await open("Race", in: ws)
+        // Step across the moment the 350 ms autosave fires, saving newer text right behind it.
+        for i in 0..<12 {
+            ws.composition.raga = "old \(i)"
+            try await Task.sleep(for: .milliseconds(345 + i))
+            ws.composition.raga = "new \(i)"
+            ws.flushEdits()
+            try await Task.sleep(for: .milliseconds(30))
+            XCTAssertEqual(try CompositionStore.loadStrict(from: url).raga, "new \(i)")
+        }
+        ws.stop()
+    }
+
+    func testAPulledFileIsNotOverwrittenByTheEditorsOldText() async throws {
+        let ws = workspace()
+        let url = try await open("Pulled", in: ws)
+        ws.composition.raga = "stale"
+        ws.flushEdits()
+        try CompositionStore.save(Composition(title: "Pulled", raga: "from the server"), to: url)
+        ws.engine.notifyFileChanges([url])
+        ws.composition.raga = "typed into the old copy"   // before the reload has finished
+        ws.flushEdits()
+        XCTAssertEqual(try CompositionStore.loadStrict(from: url).raga, "from the server")
+        ws.stop()
+    }
+
+    func testMovingAFileToADifferentlyCasedNameChangesTheName() throws {
+        let storage = AccountStorage(account: Account(id: UUID(), email: "x@test.dev", isAdmin: false), base: tempDir)
+        let from = storage.libraryRoot.appendingPathComponent("Yaman.pancham")
+        try storage.write(Data("{}".utf8), to: from)
+        try storage.moveItem(from: from, to: storage.libraryRoot.appendingPathComponent("yaman.pancham"))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: storage.libraryRoot.path), ["yaman.pancham"])
+    }
+}
+
+/// What `EditorFocus` does when a cell edit is committed (the view layer isn't in the test target).
+@MainActor
+private struct EditorFocusStub {
+    let comp: Composition
+    init(_ comp: Composition) { self.comp = comp }
+    func type(_ text: String, cell: Int) {
+        let box = comp.sections[0].lines[0].cells[cell]
+        let before = box.text
+        box.text = text
+        comp.registerCellUndo(section: 0, line: 0, cell: cell, restoring: before)
+    }
 }

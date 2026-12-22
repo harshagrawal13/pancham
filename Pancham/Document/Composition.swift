@@ -74,7 +74,6 @@ final class CellBox: Identifiable {
     }
 
     /// Scoped UI editing state (never serialized). Toggling this only invalidates this cell.
-    @ObservationIgnored var _editingFlag: Bool = false
     var isEditing: Bool = false
 
     @ObservationIgnored var onChange: (() -> Void)?
@@ -94,7 +93,11 @@ final class Line: Identifiable, Codable {
     }
 
     var cells: [CellBox] {
-        didSet { onChange?() }
+        didSet {
+            // Cells added when a taal grows must report edits too, or typing in them is never saved.
+            for cell in cells where cell.onChange == nil { cell.onChange = onChange }
+            onChange?()
+        }
     }
 
     /// Optional performer-facing label (e.g. "mukhda", "taan 1"). Empty uses the auto number.
@@ -359,6 +362,21 @@ final class Composition: Codable {
             target.restoreSnapshot(beforeData, actionName: actionName)
         }
         um.setActionName(actionName)
+    }
+
+    /// Undo for one cell's text. Addressed by position, because undoing a structural edit replaces the
+    /// cell objects and an undo aimed at the old one would do nothing.
+    func registerCellUndo(section: Int, line: Int, cell: Int, restoring text: String) {
+        guard let um = undoManager else { return }
+        um.registerUndo(withTarget: self) { target in
+            guard target.sections.indices.contains(section),
+                  target.sections[section].lines.indices.contains(line),
+                  target.sections[section].lines[line].cells.indices.contains(cell) else { return }
+            let box = target.sections[section].lines[line].cells[cell]
+            target.registerCellUndo(section: section, line: line, cell: cell, restoring: box.text)
+            box.text = text
+        }
+        um.setActionName("Edit Cell")
     }
 
     private func restoreSnapshot(_ data: Data, actionName: String) {

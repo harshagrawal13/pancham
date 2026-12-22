@@ -15,7 +15,7 @@ final class WorkspaceTests: XCTestCase {
         let account = Account(id: UUID(), email: "w@test.dev", isAdmin: false)
         let session = AuthSession(config: ServerConfig(authURL: URL(string: "http://127.0.0.1:9")!,
                                                        restURL: URL(string: "http://127.0.0.1:9")!), directory: base)
-        let ws = LibraryWorkspace(session: session, account: account)
+        let ws = LibraryWorkspace(session: session, account: account, base: base)
         let file = ws.library.root.appendingPathComponent("Song.pancham")
         try? CompositionStore.save(Composition(title: "Song"), to: file)
         ws.library.reload()

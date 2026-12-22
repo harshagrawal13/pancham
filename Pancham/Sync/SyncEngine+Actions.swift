@@ -56,7 +56,7 @@ extension SyncEngine {
         updated.syncedName = name
         updated.syncedFolder = folder
         updated.syncedStamp = AccountStorage.stamp(currentURL)
-        updated.inflightHash = nil
+        updated.inflightHashes = nil
         updated.failedKey = nil
         updated.failedMessage = nil
         state.entries[key] = updated

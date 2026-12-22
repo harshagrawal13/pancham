@@ -39,20 +39,14 @@ final class EditorFocus {
         guard let cell = activeCell else { return }
         let before = snapshotBeforeEdit
         let after = cell.text
+        let position = activePosition
         cell.isEditing = false
         activeCell = nil
         activePosition = nil
         snapshotBeforeEdit = nil
 
-        if let before, before != after, let um = composition.undoManager {
-            um.registerUndo(withTarget: cell) { target in
-                let redoVal = target.text
-                target.text = before
-                um.registerUndo(withTarget: target) { redoTarget in
-                    redoTarget.text = redoVal
-                }
-            }
-            um.setActionName("Edit Cell")
+        if let before, before != after, let p = position {
+            composition.registerCellUndo(section: p.section, line: p.line, cell: p.cell, restoring: before)
         }
     }
 

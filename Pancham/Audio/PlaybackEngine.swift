@@ -102,8 +102,8 @@ final class PlaybackEngine {
     }
 
     static let defaultBPM: Double = 120
-    static let minBPM: Double = 20
-    static let maxBPM: Double = 300
+    nonisolated static let minBPM: Double = 20
+    nonisolated static let maxBPM: Double = 300
     static let tonicRange: ClosedRange<Int> = 55...67
 
     // MARK: - Observable Transport State
@@ -391,6 +391,10 @@ final class PlaybackEngine {
     private func handleRouteChange() {
         samplerLoaded = false
         guard isPlaying, !isPaused else { return }
+        if countdown != nil {               // the countdown starts the music itself
+            _ = ensureEngineRunning()
+            return
+        }
         let resumeAt = currentPlaybackOffset()
         cancelScheduler()
         if ensureEngineRunning() {
