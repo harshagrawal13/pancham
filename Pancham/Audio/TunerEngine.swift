@@ -580,6 +580,10 @@ final class TunerEngine {
                 currentRunSemitone = nil
                 currentRunHold = 0
             }
+        } else {
+            // A note off the ladder isn't counted, but it still ends the hold before it.
+            currentRunSemitone = nil
+            currentRunHold = 0
         }
     }
 
