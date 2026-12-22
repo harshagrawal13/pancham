@@ -1,14 +1,32 @@
 import Foundation
-import SwiftUI
+import Observation
 
-/// App-wide state that isn't the signed-in account's.
-@Observable
+/// Lightweight app-wide state for queuing external Finder `.pancham` opens.
+@MainActor @Observable
 final class Preferences {
-    static let shared = Preferences()
+    private(set) var pendingOpenURLs: [URL] = []
 
-    /// A `.pancham` file opened from Finder, waiting to be imported + shown by
-    /// the library once it's on screen. Cleared after it's consumed.
-    var pendingOpenURL: URL?
+    var pendingOpenURL: URL? {
+        get { pendingOpenURLs.first }
+        set {
+            if let url = newValue {
+                pendingOpenURLs.append(url)
+            } else {
+                pendingOpenURLs.removeAll()
+            }
+        }
+    }
 
-    private init() {}
+    func enqueueOpenURL(_ url: URL) {
+        let std = url.standardizedFileURL
+        if !pendingOpenURLs.contains(std) {
+            pendingOpenURLs.append(std)
+        }
+    }
+
+    func drainPendingOpenURLs() -> [URL] {
+        let urls = pendingOpenURLs
+        pendingOpenURLs.removeAll()
+        return urls
+    }
 }

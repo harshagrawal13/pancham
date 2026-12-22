@@ -1,524 +1,527 @@
+import AppKit
 import SwiftUI
 
-/// Top-level router: signed out → email-code sign-in, signed in → library + editor.
-/// A stored session counts as signed in even with no network, so the app opens straight onto
-/// the local copy of your notations.
 struct RootView: View {
-    @Bindable var prefs: Preferences
-    let session: AuthSession
+    let prefs: Preferences
+    @State private var session = AuthSession()
 
     var body: some View {
         Group {
             if let account = session.account {
-                LibraryEditor(prefs: prefs, session: session, account: account)
-                    .id("\(account.id)-\(account.isAdmin)")      // new privileges, new workspace
+                LibraryEditor(session: session, account: account, prefs: prefs)
+                    .id("\(account.id.uuidString)-\(account.isAdmin)")
             } else {
                 LoginView(session: session)
             }
         }
         .frame(minWidth: 1100, minHeight: 760)
-        // The whole UI is a fixed cream "paper" design with hard-coded colours.
-        // Pin light appearance so system-tinted controls (the Sa/BPM menus,
-        // default button text) don't render white-on-cream under macOS dark mode.
         .preferredColorScheme(.light)
     }
 }
 
-private struct SheetURL: Identifiable {
-    let url: URL
-    var id: URL { url }
+private enum SheetRequest: Identifiable {
+    case newFile(isGlobal: Bool, folder: LibraryFolder?)
+    case newFolder(isGlobal: Bool)
+    case rename(RenameTarget)
+
+    var id: String {
+        switch self {
+        case .newFile(let g, let f): return "newFile-\(g)-\(f?.id.path ?? "root")"
+        case .newFolder(let g):      return "newFolder-\(g)"
+        case .rename(let t):         return "rename-\(t.id.uuidString)"
+        }
+    }
 }
 
-/// "New notation" / "New folder", and where: one value, so the sheet always shows what it will do.
-private struct CreateRequest: Identifiable {
-    enum Kind { case notation, folder }
+private struct HistoryTarget: Identifiable {
     let id = UUID()
-    let kind: Kind
-    let library: Library
-    /// For a notation: the folder it goes in (nil: the top level).
-    var folder: LibraryFolder? = nil
+    let url: URL
+    let name: String
+    let canRestore: Bool
 }
 
 struct LibraryEditor: View {
-    @Bindable var prefs: Preferences
-    /// Libraries, sync, the open notation and its autosave (App/LibraryWorkspace.swift).
+    let session: AuthSession
+    let prefs: Preferences
+
     @State private var ws: LibraryWorkspace
-    // What only this view cares about:
-    @State private var isRenderMode: Bool = false
     @State private var playback = PlaybackEngine()
-    @State private var createRequest: CreateRequest?
-    @State private var renameTarget: RenameTarget?
-    @State private var showNowPlaying: Bool = false
     @State private var tuner = TunerEngine()
-    @State private var showTanpura: Bool = false
-    @State private var historyTarget: SheetURL?
-    @State private var showDeleted = false
-    /// Reduced motion keeps feedback but swaps slides for a short cross-fade (no vestibular motion).
+    @State private var isRenderMode = false
+    @State private var showNowPlaying = false
+    @State private var showTanpura = false
+    @State private var showPerformanceEditor = false
+    @State private var showRecentlyDeleted = false
+    @State private var sheetRequest: SheetRequest?
+    @State private var historyTarget: HistoryTarget?
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(prefs: Preferences, session: AuthSession, account: Account) {
-        _prefs = Bindable(prefs)
-        _ws = State(initialValue: LibraryWorkspace(session: session, account: account))
+    init(session: AuthSession, account: Account, prefs: Preferences) {
+        self.session = session
+        self.prefs = prefs
+        self._ws = State(initialValue: LibraryWorkspace(session: session, account: account))
     }
 
-    /// A full-screen overlay that wasn't thrown by a gesture shouldn't overshoot: critically damped.
+    private var overlayOpen: Bool { showNowPlaying || showTanpura }
+
+    private var overlayTransition: AnyTransition {
+        reduceMotion ? .opacity : .move(edge: .bottom)
+    }
+
     private var overlayAnimation: Animation {
-        reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.4, dampingFraction: 1.0)
+        reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.4, dampingFraction: 1.0)
     }
 
     var body: some View {
-        let selection = Binding(get: { ws.selectedURL }, set: { ws.selectedURL = $0 })
-        HStack(spacing: 0) {
-            LibrarySidebar(
-                library: ws.library,
-                global: ws.global,
-                account: ws.account,
-                engine: ws.engine,
-                selectedURL: selection,
-                onNewFile: { lib in createRequest = CreateRequest(kind: .notation, library: lib) },
-                onNewFolder: { lib in createRequest = CreateRequest(kind: .folder, library: lib) },
-                onNewFileIn: { lib, folder in
-                    createRequest = CreateRequest(kind: .notation, library: lib, folder: folder)
-                },
-                onRename: { target in renameTarget = target },
-                onDelete: ws.delete,
-                onAddToLibrary: ws.addToLibrary,
-                onPublish: ws.publish,
-                onRecentlyDeleted: { showDeleted = true },
-                onSignOut: { Task { await ws.engine.session.signOut() } }
-            )
-            EditorPane(
-                selectedURL: selection,
-                composition: ws.composition,
-                isRenderMode: $isRenderMode,
-                library: ws.library,
-                playback: playback,
-                readOnly: ws.isReadOnly,
-                isGlobal: ws.selectedURL.map(ws.isGlobal) ?? false,
-                engine: ws.engine,
-                notice: ws.notice,
-                onNewFile: { createRequest = CreateRequest(kind: .notation, library: ws.library) },
-                onPerform: { showNowPlaying = true },
-                onTanpura: { showTanpura = true },
-                onHistory: { if let url = ws.selectedURL { historyTarget = SheetURL(url: url) } },
-                onAddToLibrary: { if let url = ws.selectedURL { ws.addToLibrary(url) } }
-            )
-        }
-        .background(Theme.canvas)
-        .overlay {
-            if showNowPlaying {
-                NowPlayingView(
-                    composition: ws.composition,
-                    playback: playback,
-                    onClose: { showNowPlaying = false }
+        ZStack {
+            HStack(spacing: 0) {
+                LibrarySidebar(
+                    library: ws.library,
+                    global: ws.global,
+                    account: ws.account,
+                    engine: ws.engine,
+                    selectedURL: $ws.selectedURL,
+                    onNewFile: { lib in
+                        sheetRequest = .newFile(isGlobal: lib === ws.global, folder: nil)
+                    },
+                    onNewFolder: { lib in
+                        sheetRequest = .newFolder(isGlobal: lib === ws.global)
+                    },
+                    onNewFileIn: { lib, folder in
+                        sheetRequest = .newFile(isGlobal: lib === ws.global, folder: folder)
+                    },
+                    onRename: { target in
+                        sheetRequest = .rename(target)
+                    },
+                    onDelete: { url in
+                        if ws.selectedURL == url.standardizedFileURL {
+                            playback.stop()
+                            showNowPlaying = false
+                        }
+                        ws.delete(url)
+                    },
+                    onAddToLibrary: { url in
+                        Task { await ws.addToLibrary(url) }
+                    },
+                    onPublish: { url in
+                        Task { await ws.publish(url) }
+                    },
+                    onRecentlyDeleted: {
+                        showRecentlyDeleted = true
+                    },
+                    onSignOut: {
+                        playback.stop()
+                        tuner.end()
+                        ws.stop()
+                        Task { await session.signOut() }
+                    }
                 )
-                .transition(reduceMotion ? .opacity : .move(edge: .bottom))
+
+                EditorPane(
+                    ws: ws,
+                    isRenderMode: $isRenderMode,
+                    shortcutsDisabled: overlayOpen,
+                    onNewFile: { sheetRequest = .newFile(isGlobal: false, folder: nil) },
+                    onPlay: {
+                        ws.flushEdits()
+                        withAnimation(overlayAnimation) { showNowPlaying = true }
+                    },
+                    onTanpura: {
+                        withAnimation(overlayAnimation) { showTanpura = true }
+                    },
+                    onPerformance: {
+                        showPerformanceEditor = true
+                    },
+                    onHistory: {
+                        guard let url = ws.selectedURL else { return }
+                        ws.flushEdits()
+                        let title = ws.composition.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let display = title.isEmpty ? url.deletingPathExtension().lastPathComponent : title
+                        historyTarget = HistoryTarget(
+                            url: url,
+                            name: display,
+                            canRestore: ws.canEdit(url: url)
+                        )
+                    },
+                    onAddToLibrary: {
+                        guard let url = ws.selectedURL else { return }
+                        Task { await ws.addToLibrary(url) }
+                    }
+                )
+            }
+
+            if showNowPlaying, ws.selectedURL != nil {
+                NowPlayingView(composition: ws.composition, playback: playback) {
+                    withAnimation(overlayAnimation) { showNowPlaying = false }
+                }
+                .transition(overlayTransition)
                 .zIndex(10)
             }
-        }
-        .overlay {
+
             if showTanpura {
-                TanpuraView(tuner: tuner, onClose: { showTanpura = false })
-                    .transition(reduceMotion ? .opacity : .move(edge: .bottom))
-                    .zIndex(11)
+                TanpuraView(tuner: tuner) {
+                    withAnimation(overlayAnimation) { showTanpura = false }
+                }
+                .transition(overlayTransition)
+                .zIndex(11)
             }
-        }
-        .animation(overlayAnimation, value: showNowPlaying)
-        .animation(overlayAnimation, value: showTanpura)
-        .onChange(of: ws.selectedURL) { _, _ in
-            playback.stop()
-            showNowPlaying = false
-            ws.loadSelected()
-        }
-        .onChange(of: ws.engine.fileChanges) { _, changes in ws.filesChangedBySync(changes.urls) }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            ws.engine.kick(after: 0.2)
         }
         .onAppear {
             ws.start()
-            ws.openPending(from: prefs)
+            consumePendingURLs()
         }
-        .onDisappear { ws.stop() }
-        .onChange(of: prefs.pendingOpenURL) { _, _ in ws.openPending(from: prefs) }
-        .sheet(item: $createRequest) { request in
-            if request.kind == .folder {
-                NameSheet(
-                    eyebrow: "New folder",
-                    title: "Name this folder",
-                    subtitle: "Folders live inside your library. Use them to group bandishes by raga, laya, or style.",
-                    placeholder: "Yaman",
-                    initial: "",
-                    confirmLabel: "Create",
-                    onConfirm: { value in
-                        _ = request.library.createFolder(named: value)
-                        createRequest = nil
-                    },
-                    onCancel: { createRequest = nil }
-                )
-            } else {
-                let inGlobal = request.library === ws.global
-                NameSheet(
-                    eyebrow: request.folder.map { "New notation · \($0.name)" }
-                        ?? (inGlobal ? "New global notation" : "New notation"),
-                    title: "Name this bandish",
-                    subtitle: request.folder.map { "This bandish will live inside \($0.name). You can rename it later." }
-                        ?? (inGlobal ? "Everyone signed in will be able to read it. Only admins can change it."
-                                     : "Choose a name for your new composition. You can rename it later."),
-                    placeholder: "यमन — विलम्बित",
-                    initial: "",
-                    confirmLabel: "Create",
-                    onConfirm: { value in
-                        if let url = request.library.createFile(named: value, in: request.folder) {
-                            ws.selectedURL = url
-                            ws.engine.kick()
-                        }
-                        createRequest = nil
-                    },
-                    onCancel: { createRequest = nil }
-                )
+        .onDisappear {
+            playback.stop()
+            tuner.end()
+            ws.stop()
+        }
+        .onChange(of: ws.selectedURL) { oldURL, newURL in
+            if oldURL != newURL {
+                playback.stop()
+                if showNowPlaying {
+                    withAnimation(overlayAnimation) { showNowPlaying = false }
+                }
+                ws.loadSelected()
             }
         }
-        .sheet(item: $renameTarget) { target in
-            NameSheet(
-                eyebrow: target.isFolder ? "Rename folder" : "Rename notation",
-                title: target.isFolder ? "Rename this folder" : "Rename this bandish",
-                subtitle: target.isFolder
-                    ? "Files inside keep their names."
-                    : "Its history stays with it.",
-                placeholder: target.originalName,
-                initial: target.originalName,
-                confirmLabel: "Rename",
-                onConfirm: { value in
-                    ws.rename(target, to: value)
-                    renameTarget = nil
-                },
-                onCancel: { renameTarget = nil }
-            )
+        .onChange(of: prefs.pendingOpenURLs) { _, _ in
+            consumePendingURLs()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            ws.engine.kick(after: .milliseconds(200))
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            ws.flushEdits()
+        }
+        .sheet(item: $sheetRequest) { req in
+            NameSheet(request: req) { value in
+                switch req {
+                case .newFile(let isGlobal, let folder):
+                    _ = ws.createNotation(named: value, in: folder?.url, global: isGlobal)
+                case .newFolder(let isGlobal):
+                    _ = ws.createFolder(named: value, global: isGlobal)
+                case .rename(let target):
+                    ws.rename(target.url, to: value)
+                }
+            }
+        }
+        .sheet(isPresented: $showPerformanceEditor) {
+            PerformanceEditorView(composition: ws.composition)
         }
         .sheet(item: $historyTarget) { target in
-            HistoryView(url: target.url, engine: ws.engine, canRestore: !ws.isReadOnly) { historyTarget = nil }
+            HistoryView(
+                engine: ws.engine,
+                url: target.url,
+                name: target.name,
+                canRestore: target.canRestore
+            )
         }
-        .sheet(isPresented: $showDeleted) {
-            RecentlyDeletedView(engine: ws.engine) {
-                showDeleted = false
-                ws.library.reload()
-            }
+        .sheet(isPresented: $showRecentlyDeleted, onDismiss: {
+            ws.library.reloadAsync()
+            ws.global.reloadAsync()
+        }) {
+            RecentlyDeletedView(engine: ws.engine)
         }
     }
 
+    private func consumePendingURLs() {
+        let urls = prefs.drainPendingOpenURLs()
+        for url in urls {
+            ws.importExternal(url)
+        }
+    }
 }
 
-// MARK: - EditorPane
+// MARK: - Editor Pane (Isolated Toolbar Status So Sync Ticks Never Re-Render EditorView)
 
-struct EditorPane: View {
-    @Binding var selectedURL: URL?
-    let composition: Composition
+private struct EditorPane: View {
+    let ws: LibraryWorkspace
     @Binding var isRenderMode: Bool
-    let library: Library
-    @Bindable var playback: PlaybackEngine
-    /// A global notation you may read but not change: always rendered, with no editing controls.
-    let readOnly: Bool
-    let isGlobal: Bool
-    let engine: SyncEngine
-    let notice: String?
+    let shortcutsDisabled: Bool
     let onNewFile: () -> Void
-    let onPerform: () -> Void
+    let onPlay: () -> Void
     let onTanpura: () -> Void
+    let onPerformance: () -> Void
     let onHistory: () -> Void
     let onAddToLibrary: () -> Void
 
-    @State private var showPerformance = false
+    private static var versionBadge: String {
+        #if DEBUG
+        return "DEV"
+        #else
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+        return "v\(v)"
+        #endif
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             toolbar
-            if selectedURL == nil {
-                emptyState
-            } else {
-                ScrollView {
-                    EditorView(composition: composition, isRenderMode: isRenderMode || readOnly)
-                        .padding(.horizontal, 32)
-                        .padding(.vertical, 28)
+            Rectangle().fill(Theme.ruleFaint).frame(height: 1)
+
+            ZStack {
+                Theme.canvas.ignoresSafeArea()
+
+                if ws.selectedURL == nil {
+                    emptyState
+                } else if let loadError = ws.loadError {
+                    corruptFileState(loadError)
+                } else if ws.isLoading {
+                    ProgressView()
+                } else {
+                    ScrollView {
+                        EditorView(
+                            composition: ws.composition,
+                            isRenderMode: isRenderMode || ws.isReadOnly,
+                            isReadOnly: ws.isReadOnly
+                        )
+                        .padding(.horizontal, 36)
+                        .padding(.vertical, 32)
                         .frame(maxWidth: .infinity)
+                    }
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.canvas)
-        .sheet(isPresented: $showPerformance) {
-            PerformanceEditorView(composition: composition) { showPerformance = false }
-        }
-        // A tonic / tempo change while playing re-renders the piece transposed.
-        // These handlers live in the always-mounted editor pane so they fire
-        // whether the change comes from here or the now-playing overlay.
-        // Every transport tweak applies live and keeps your place: tempo maps
-        // by beat fraction; tonic/sustain/fade recompile timing in place;
-        // instrument is a patch swap; volume is a mixer gain. None restart.
-        .onChange(of: playback.tonicMidi) { _, _ in playback.recompileInPlace() }
-        .onChange(of: playback.tempoOverride) { _, _ in playback.applyTempoChange() }
-        .onChange(of: playback.instrument) { _, _ in playback.reloadInstrument() }
-        .onChange(of: playback.instrumentVolume) { _, _ in playback.applyVolumes() }
-        .onChange(of: playback.tablaVolume) { _, _ in playback.applyVolumes() }
-        .onChange(of: playback.tablaEnabled) { _, _ in playback.recompileInPlace() }
-    }
-
-    private func restartIfPlaying() {
-        if playback.isPlaying { playback.play(composition) }
-    }
-
-    private static let noteNames = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
-    static func noteName(_ midi: Int) -> String {
-        "\(noteNames[((midi % 12) + 12) % 12])\(midi / 12 - 1)"
-    }
-
-    /// Small build marker so the production (Release) app is distinguishable
-    /// from a dev (Debug) build at a glance: dev shows "DEV", production shows
-    /// the version (e.g. "v1.0").
-    private var buildBadge: some View {
-        #if DEBUG
-        let text = "DEV"
-        let fg = Theme.danger
-        let bg = Theme.danger.opacity(0.12)
-        #else
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
-        let text = "v\(version)"
-        let fg = Theme.muted
-        let bg = Color.clear
-        #endif
-        return Text(text)
-            .font(Theme.ui(9, weight: .medium)).tracking(1)
-            .foregroundStyle(fg)
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(bg)
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(fg.opacity(0.4), lineWidth: 1))
-    }
-
-    /// Quiet when all is well: the sidebar footer says "Synced". Worth a word here only when it isn't.
-    private var toolbarStatus: String? {
-        if let notice { return notice }
-        if readOnly { return "Global · read only" }
-        return engine.toolbarText
     }
 
     private var toolbar: some View {
-        HStack(alignment: .center, spacing: 10) {
-            HStack(alignment: .lastTextBaseline, spacing: 12) {
-                Text("Pancham")
-                    .font(Theme.display(22, weight: .medium))
-                    .foregroundStyle(Theme.ink)
-                Text("पंचम")
-                    .font(Theme.deva(15))
+        HStack(spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                PanchamHorizontalLockup(markSize: 22)
+                Text(Self.versionBadge)
+                    .font(Theme.mono(9.5))
                     .foregroundStyle(Theme.muted)
-                    .tracking(0.5)
-                buildBadge
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(Theme.taalBg)
+                    .clipShape(RoundedRectangle(cornerRadius: 3))
             }
-            .lineLimit(1)
-            .fixedSize()
-            .layoutPriority(2)
+
+            if ws.selectedURL != nil && ws.loadError == nil {
+                Rectangle().fill(Theme.ruleFaint).frame(width: 1, height: 18)
+
+                toolbarButton("Play", systemImage: "play.fill", filled: true, action: onPlay)
+                    .keyboardShortcut("p", modifiers: shortcutsDisabled ? [] : [.command, .shift])
+
+                SyncToolbarStatus(ws: ws)
+            }
+
             Spacer(minLength: 8)
-            if selectedURL != nil {
-                playbackControls
-                if let status = toolbarStatus {
-                    Text(status)
-                        .font(Theme.ui(11)).tracking(0.6)
-                        .textCase(.uppercase)
-                        .foregroundStyle(Theme.muted)
-                        .lineLimit(1)
+
+            if ws.selectedURL != nil && ws.loadError == nil {
+                if ws.isReadOnly {
+                    toolbarButton("Add to my library", systemImage: "plus.square.on.square", action: onAddToLibrary)
                 }
-                if readOnly {
-                    Button("Add to my library", action: onAddToLibrary)
-                        .buttonStyle(ToolbarOutlineButton())
-                }
-                Button("History", action: onHistory)
-                    .buttonStyle(ToolbarOutlineButton())
-                if composition.form.isStructured && !readOnly {
-                    Button("Performance") { showPerformance = true }
-                        .buttonStyle(ToolbarOutlineButton())
-                }
-                if !readOnly {
-                    Button("+ Section") { composition.sections.append(CompositionSection(matras: composition.matras)) }
-                        .buttonStyle(ToolbarOutlineButton())
-                    Button(isRenderMode ? "Edit" : "Render") { isRenderMode.toggle() }
-                        .buttonStyle(ToolbarOutlineButton())
-                        .keyboardShortcut("r", modifiers: [.command])
+
+                toolbarButton("History", systemImage: "clock.arrow.circlepath", action: onHistory)
+
+                if !ws.isReadOnly {
+                    if ws.composition.form.isStructured {
+                        toolbarButton("Performance", systemImage: "list.number", action: onPerformance)
+                    }
+
+                    toolbarButton("+ Section", action: {
+                        ws.composition.addSection()
+                    })
+
+                    toolbarButton(isRenderMode ? "Edit" : "Render", action: {
+                        isRenderMode.toggle()
+                    })
+                    .keyboardShortcut("r", modifiers: shortcutsDisabled ? [] : [.command])
                 }
             }
-            // Riyaz tool — available whether or not a notation is open.
-            Button(action: onTanpura) {
-                HStack(spacing: 5) {
-                    Image(systemName: "waveform")
-                    Text("Tanpura")
-                }
-            }
-            .buttonStyle(ToolbarOutlineButton())
-            .keyboardShortcut("t", modifiers: [.command, .shift])
-            Button("+ Notation") { onNewFile() }
-                .buttonStyle(ToolbarPrimaryButton())
-                .keyboardShortcut("n", modifiers: [.command])
+
+            toolbarButton("Tanpura", systemImage: "waveform", action: onTanpura)
+                .keyboardShortcut("t", modifiers: shortcutsDisabled ? [] : [.command, .shift])
+
+            toolbarButton("+ Notation", action: onNewFile)
+                .keyboardShortcut("n", modifiers: shortcutsDisabled ? [] : [.command])
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 14)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
         .background(Theme.paper)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(Theme.ink).frame(height: 1)
-        }
     }
 
-    private var playbackControls: some View {
-        // Play opens the full-window now-playing screen (3-2-1 lead-in, scrolling
-        // lyrics). Tempo / Sa / voice live there, not in the editor. SF Symbol
-        // renders regardless of the custom UI font (IBM Plex Sans has no ▶ glyph).
-        Button(action: onPerform) {
+    private func toolbarButton(
+        _ title: String,
+        systemImage: String? = nil,
+        filled: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
             HStack(spacing: 5) {
-                Image(systemName: "play.fill")
-                Text("Play")
+                if let systemImage {
+                    Image(systemName: systemImage).font(.system(size: 10.5))
+                }
+                Text(title).font(Theme.ui(11.5, weight: filled ? .medium : .regular))
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(filled ? Theme.ink : Theme.gridBg)
+            .foregroundStyle(filled ? Theme.paper : Theme.ink)
+            .overlay(
+                RoundedRectangle(cornerRadius: 4)
+                    .strokeBorder(filled ? Theme.ink : Theme.ruleFaint, lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 4))
         }
-        .buttonStyle(ToolbarOutlineButton())
-        .keyboardShortcut("p", modifiers: [.command, .shift])
+        .buttonStyle(.plain)
     }
 
     private var emptyState: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 16) {
             Text("पंचम")
-                .font(Theme.deva(64, weight: .medium))
-                .foregroundStyle(Theme.ink.opacity(0.12))
-            Text("Choose a notation from the library, or create a new one.")
-                .font(Theme.display(15))
+                .font(Theme.devanagari(56))
+                .foregroundStyle(Theme.ink.opacity(0.16))
+            Text("Select a notation from the sidebar, or start a new one.")
+                .font(Theme.display(16))
                 .foregroundStyle(Theme.muted)
-            HStack(spacing: 10) {
-                Button("+ New notation", action: onNewFile)
-                    .buttonStyle(ToolbarPrimaryButton())
-                Button(action: onTanpura) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "waveform")
-                        Text("Tanpura")
-                    }
-                }
-                .buttonStyle(ToolbarOutlineButton())
+            HStack(spacing: 12) {
+                toolbarButton("+ New notation", filled: true, action: onNewFile)
+                toolbarButton("Tanpura", systemImage: "waveform", action: onTanpura)
             }
-            .padding(.top, 6)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func corruptFileState(_ message: String) -> some View {
+        VStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 28))
+                .foregroundStyle(Theme.danger)
+            Text("This notation file could not be read.")
+                .font(Theme.display(18, weight: .medium))
+                .foregroundStyle(Theme.ink)
+            Text(message)
+                .font(Theme.ui(12))
+                .foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 420)
+            Text("Pancham kept the file untouched on disk so no data is lost.")
+                .font(Theme.ui(11.5))
+                .foregroundStyle(Theme.muted)
+        }
+        .padding(32)
     }
 }
 
-// MARK: - Buttons & sheets
-
-struct ToolbarOutlineButton: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(Theme.ui(12))
-            .tracking(0.2)
-            .lineLimit(1)
-            .fixedSize()
-            .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .overlay(Rectangle().strokeBorder(Theme.ruleFaint, lineWidth: 1))
-            .opacity(configuration.isPressed ? 0.6 : 1)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
-    }
-}
-
-struct ToolbarPrimaryButton: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(Theme.ui(12, weight: .medium))
-            .tracking(0.2)
-            .lineLimit(1)
-            .fixedSize()
-            .foregroundStyle(Theme.paper)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Theme.ink)
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
-    }
-}
-
-struct OutlineButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(Theme.ui(11, weight: .medium))
-            .tracking(1.5).textCase(.uppercase)
-            .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 12).padding(.vertical, 6)
-            .overlay(Rectangle().strokeBorder(Theme.ink, lineWidth: 1))
-            .opacity(configuration.isPressed ? 0.6 : 1)
-    }
-}
-
-struct FilledButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(Theme.ui(11, weight: .medium))
-            .tracking(2)
-            .textCase(.uppercase)
-            .foregroundStyle(Theme.paper)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 9)
-            .background(Theme.ink)
-            .opacity(configuration.isPressed ? 0.85 : 1)
-    }
-}
-
-/// Reusable sheet for name / rename / new-folder prompts. Matches the dialog
-/// from the Hindustan Editorial design: paper card, 3px double top rule,
-/// uppercase eyebrow, italic-style subtitle, underlined Devanagari input,
-/// Cancel/Confirm outlined + filled pair.
-struct NameSheet: View {
-    let eyebrow: String
-    let title: String
-    let subtitle: String
-    let placeholder: String
-    let initial: String
-    let confirmLabel: String
-    let onConfirm: (String) -> Void
-    let onCancel: () -> Void
-
-    @State private var value: String = ""
+/// Isolated toolbar status label so sync ticks and notices never invalidate `EditorView`.
+private struct SyncToolbarStatus: View {
+    let ws: LibraryWorkspace
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        if let text = displayText {
+            Text(text)
+                .font(Theme.ui(11))
+                .foregroundStyle(ws.notice != nil ? Theme.accent : Theme.muted)
+                .lineLimit(1)
+        }
+    }
+
+    private var displayText: String? {
+        if let notice = ws.notice { return notice }
+        if ws.isReadOnly { return "Global · read only" }
+        return ws.engine.toolbarText
+    }
+}
+
+// MARK: - Name Sheet (Auto-Focused, Keyboard-Driven)
+
+private struct NameSheet: View {
+    let request: SheetRequest
+    let onCommit: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var text: String
+    @FocusState private var fieldFocused: Bool
+
+    init(request: SheetRequest, onCommit: @escaping (String) -> Void) {
+        self.request = request
+        self.onCommit = onCommit
+        if case .rename(let target) = request {
+            self._text = State(initialValue: target.originalName)
+        } else {
+            self._text = State(initialValue: "")
+        }
+    }
+
+    private var eyebrow: String {
+        switch request {
+        case .newFile(let isGlobal, let folder):
+            if let folder { return isGlobal ? "NEW GLOBAL NOTATION IN \(folder.name.uppercased())" : "NEW NOTATION IN \(folder.name.uppercased())" }
+            return isGlobal ? "NEW GLOBAL NOTATION" : "NEW NOTATION"
+        case .newFolder(let isGlobal):
+            return isGlobal ? "NEW GLOBAL FOLDER" : "NEW FOLDER"
+        case .rename(let target):
+            return target.isFolder ? "RENAME FOLDER" : "RENAME NOTATION"
+        }
+    }
+
+    private var subtitle: String {
+        switch request {
+        case .newFile(let isGlobal, _):
+            return isGlobal ? "Shared with everyone in the global library." : "Saved privately in your library."
+        case .newFolder(let isGlobal):
+            return isGlobal ? "Folders live inside the global library." : "Folders live inside your library."
+        case .rename:
+            return "Choose a new name."
+        }
+    }
+
+    private var confirmTitle: String {
+        switch request {
+        case .newFile, .newFolder: return "Create"
+        case .rename: return "Rename"
+        }
+    }
+
+    private var trimmed: String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
             Text(eyebrow)
-                .font(Theme.ui(10)).tracking(2.5).textCase(.uppercase)
-                .foregroundStyle(Theme.muted).padding(.bottom, 6)
-            Text(title)
-                .font(Theme.display(20, weight: .medium))
-                .foregroundStyle(Theme.ink).padding(.bottom, 4)
+                .font(Theme.ui(10, weight: .semibold))
+                .tracking(2.0)
+                .foregroundStyle(Theme.muted)
+
             Text(subtitle)
-                .font(Theme.display(13)).foregroundStyle(Theme.muted)
-                .lineSpacing(3).padding(.bottom, 18)
-            TextField(placeholder, text: $value)
+                .font(Theme.display(15))
+                .foregroundStyle(Theme.ink)
+
+            TextField("Name", text: $text)
                 .textFieldStyle(.plain)
-                .font(Theme.deva(17)).foregroundStyle(Theme.ink)
-                .padding(.vertical, 10)
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(Theme.ink).frame(height: 1)
-                }
-                .onSubmit { confirm() }
+                .font(Theme.devanagari(16))
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(Theme.gridBg)
+                .overlay(Rectangle().strokeBorder(Theme.ink, lineWidth: 1))
+                .focused($fieldFocused)
+                .onSubmit { submit() }
 
             HStack {
                 Spacer()
-                Button("Cancel", action: onCancel).buttonStyle(OutlineButtonStyle())
-                Button(confirmLabel, action: confirm).buttonStyle(FilledButtonStyle())
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(confirmTitle) { submit() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(trimmed.isEmpty)
             }
-            .padding(.top, 28)
+            .padding(.top, 4)
         }
-        .padding(.init(top: 28, leading: 32, bottom: 24, trailing: 32))
-        .frame(width: 420)
+        .padding(24)
+        .frame(width: 400)
         .background(Theme.paper)
-        .overlay(alignment: .top) { PaperTopRule().frame(height: 3) }
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .onAppear { value = initial }
+        .onAppear {
+            DispatchQueue.main.async { fieldFocused = true }
+        }
     }
 
-    private func confirm() {
-        let trimmed = value.trimmingCharacters(in: .whitespaces)
+    private func submit() {
         guard !trimmed.isEmpty else { return }
-        onConfirm(trimmed)
+        onCommit(trimmed)
+        dismiss()
     }
 }

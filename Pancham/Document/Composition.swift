@@ -1,91 +1,201 @@
 import Foundation
 import Observation
 
-enum LineType: String, Codable, Hashable {
+enum LineType: String, Codable, Sendable {
     case notation
     case lyric
 }
 
-/// Per-cell observable box. Giving each cell its own reference means a
-/// keystroke in one cell invalidates exactly one view, not the whole grid.
+/// One step in a composition's performance order.
+struct PerformanceStep: Identifiable, Codable, Equatable, Hashable, Sendable {
+    var id: UUID = UUID()
+    var section: Int
+    var line: Int
+    var repeats: Int = 1
+
+    init(id: UUID = UUID(), section: Int, line: Int, repeats: Int = 1) {
+        self.id = id
+        self.section = section
+        self.line = line
+        self.repeats = max(1, repeats)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, section, line, repeats
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.section = try c.decode(Int.self, forKey: .section)
+        self.line = try c.decode(Int.self, forKey: .line)
+        self.repeats = max(1, try c.decodeIfPresent(Int.self, forKey: .repeats) ?? 1)
+    }
+}
+
+/// Musical form — determines whether playback & Now Playing follow structured repeats
+/// (with returning mukhda) or play lines linearly.
+enum CompositionForm: String, CaseIterable, Codable, Identifiable, Sendable {
+    case sargamGeet
+    case chotaKhayal
+    case bandish
+    case bollywoodSong
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .sargamGeet:    return "Sargam Geet"
+        case .chotaKhayal:   return "Chota Khayal"
+        case .bandish:       return "Bandish"
+        case .bollywoodSong: return "Bollywood Song"
+        }
+    }
+
+    var isStructured: Bool {
+        switch self {
+        case .sargamGeet, .chotaKhayal: return true
+        case .bandish, .bollywoodSong:  return false
+        }
+    }
+}
+
+/// Observable box for a single cell so typing or toggling focus invalidates ONLY this cell.
 @Observable
-final class CellBox: Identifiable, Hashable {
+final class CellBox: Identifiable {
     let id = UUID()
-    var text: String
 
-    init(_ text: String = "") { self.text = text }
+    var text: String {
+        didSet {
+            if text != oldValue {
+                onChange?()
+            }
+        }
+    }
 
-    static func == (a: CellBox, b: CellBox) -> Bool { a === b }
-    func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+    /// Scoped UI editing state (never serialized). Toggling this only invalidates this cell.
+    var isEditing: Bool = false
+
+    @ObservationIgnored var onChange: (() -> Void)?
+
+    init(_ text: String = "", onChange: (() -> Void)? = nil) {
+        self.text = text
+        self.onChange = onChange
+    }
 }
 
 @Observable
 final class Line: Identifiable, Codable {
-    let id: UUID
-    var type: LineType
-    var cells: [CellBox]
-    /// Optional performer's annotation for a notation line (e.g. "Sthayi 1").
-    /// Empty means "use the auto line number" in the player.
-    var label: String
+    let id = UUID()
 
-    init(type: LineType, cells: [String], label: String = "") {
-        self.id = UUID()
-        self.type = type
-        self.cells = cells.map { CellBox($0) }
-        self.label = label
+    var type: LineType {
+        didSet { if type != oldValue { onChange?() } }
     }
 
-    init(type: LineType, cellBoxes: [CellBox], label: String = "") {
-        self.id = UUID()
-        self.type = type
-        self.cells = cellBoxes
-        self.label = label
+    var cells: [CellBox] {
+        didSet {
+            // Cells added when a taal grows must report edits too, or typing in them is never saved.
+            for cell in cells where cell.onChange == nil { cell.onChange = onChange }
+            onChange?()
+        }
     }
 
-    // Codable — serialize as { type, cells: [String], label }, accept legacy bare-array.
+    /// Optional performer-facing label (e.g. "mukhda", "taan 1"). Empty uses the auto number.
+    var label: String {
+        didSet { if label != oldValue { onChange?() } }
+    }
+
+    @ObservationIgnored var onChange: (() -> Void)? {
+        didSet {
+            for cell in cells {
+                cell.onChange = onChange
+            }
+        }
+    }
+
+    init(type: LineType = .notation, cells: [String] = [], label: String = "", onChange: (() -> Void)? = nil) {
+        self.type = type
+        self.label = label
+        self.onChange = onChange
+        self.cells = cells.map { CellBox($0, onChange: onChange) }
+    }
+
+    static func empty(type: LineType = .notation, matras: Int, onChange: (() -> Void)? = nil) -> Line {
+        Line(type: type, cells: Array(repeating: "", count: matras), onChange: onChange)
+    }
+
+    /// Convenience accessor for plain string values.
+    var cellTexts: [String] {
+        cells.map(\.text)
+    }
+
     enum CodingKeys: String, CodingKey { case type, cells, label }
 
-    required convenience init(from decoder: Decoder) throws {
-        if let c = try? decoder.container(keyedBy: CodingKeys.self),
-           let type = try? c.decode(LineType.self, forKey: .type),
-           let cells = try? c.decode([String].self, forKey: .cells) {
-            let label = (try? c.decodeIfPresent(String.self, forKey: .label)) ?? ""
-            self.init(type: type, cells: cells, label: label)
-            return
+    required init(from decoder: Decoder) throws {
+        // Support both modern keyed object `{ type, cells, label? }` and legacy bare `[String]`.
+        if let keyed = try? decoder.container(keyedBy: CodingKeys.self),
+           keyed.contains(.cells) || keyed.contains(.type) {
+            self.type = try keyed.decodeIfPresent(LineType.self, forKey: .type) ?? .notation
+            let raw = try keyed.decode([String].self, forKey: .cells)
+            self.cells = raw.map { CellBox($0) }
+            self.label = try keyed.decodeIfPresent(String.self, forKey: .label) ?? ""
+        } else {
+            let unkeyed = try decoder.singleValueContainer()
+            let raw = try unkeyed.decode([String].self)
+            self.type = .notation
+            self.cells = raw.map { CellBox($0) }
+            self.label = ""
         }
-        var u = try decoder.unkeyedContainer()
-        var strs: [String] = []
-        while !u.isAtEnd { strs.append(try u.decode(String.self)) }
-        self.init(type: .notation, cells: strs)
     }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(type, forKey: .type)
-        try c.encode(cells.map { $0.text }, forKey: .cells)
-        if !label.isEmpty { try c.encode(label, forKey: .label) }
+        try c.encode(cells.map(\.text), forKey: .cells)
+        if !label.isEmpty {
+            try c.encode(label, forKey: .label)
+        }
     }
 }
 
 @Observable
 final class CompositionSection: Identifiable, Codable {
-    let id: UUID
-    var name: String
-    var lines: [Line]
+    let id = UUID()
 
-    init(name: String = "", lines: [Line]? = nil, matras: Int = 16) {
-        self.id = UUID()
+    var name: String {
+        didSet { if name != oldValue { onChange?() } }
+    }
+
+    var lines: [Line] {
+        didSet {
+            for line in lines where line.onChange == nil {
+                line.onChange = onChange
+            }
+            onChange?()
+        }
+    }
+
+    @ObservationIgnored var onChange: (() -> Void)? {
+        didSet {
+            for line in lines {
+                line.onChange = onChange
+            }
+        }
+    }
+
+    init(name: String, lines: [Line], onChange: (() -> Void)? = nil) {
         self.name = name
-        self.lines = lines ?? [Line(type: .notation, cells: Array(repeating: "", count: matras))]
+        self.onChange = onChange
+        self.lines = lines
+        for line in lines { line.onChange = onChange }
     }
 
     enum CodingKeys: String, CodingKey { case name, lines }
 
-    required convenience init(from decoder: Decoder) throws {
+    required init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        let name  = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
-        let lines = (try? c.decodeIfPresent([Line].self, forKey: .lines)) ?? []
-        self.init(name: name, lines: lines)
+        self.name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        self.lines = try c.decodeIfPresent([Line].self, forKey: .lines) ?? []
     }
 
     func encode(to encoder: Encoder) throws {
@@ -95,74 +205,71 @@ final class CompositionSection: Identifiable, Codable {
     }
 }
 
-/// The musical form of a sheet. The "structured" forms (sargam geet, chota
-/// khayal) follow a return-to-mukhda performance order; the others play through.
-enum CompositionForm: String, Codable, CaseIterable, Identifiable {
-    case sargamGeet
-    case chotaKhayal
-    case bandish
-    case bollywoodSong
-
-    var id: String { rawValue }
-    var name: String {
-        switch self {
-        case .sargamGeet:    return "Sargam Geet"
-        case .chotaKhayal:   return "Chota Khayal"
-        case .bandish:       return "Bandish"
-        case .bollywoodSong: return "Bollywood Song"
-        }
-    }
-    /// Whether this form plays with the mukhda-return structure.
-    var isStructured: Bool {
-        switch self {
-        case .sargamGeet, .chotaKhayal: return true
-        case .bandish, .bollywoodSong:  return false
-        }
-    }
-}
-
-/// One step of a structured performance: play notation line `line` of section
-/// `section`, `repeats` times. The order of steps (and re-references to the
-/// mukhda) defines the return-to-refrain arc.
-struct PerformanceStep: Codable, Identifiable, Hashable {
-    var id: UUID
-    var section: Int
-    var line: Int
-    var repeats: Int
-
-    init(id: UUID = UUID(), section: Int, line: Int, repeats: Int = 1) {
-        self.id = id
-        self.section = section
-        self.line = line
-        self.repeats = max(1, repeats)
-    }
-}
-
 @Observable
 final class Composition: Codable {
-    var title: String
-    var raga: String
-    var taal: TaalID
-    var form: CompositionForm
-    var samOffset: Int
-    var laya: String
-    var bpm: String
-    var notes: String
-    var sections: [CompositionSection]
-    /// Custom performance order for structured forms. Empty = use the generated
-    /// default (mukhda-return structure).
-    var performance: [PerformanceStep]
+    var title: String {
+        didSet { if title != oldValue { notifyMutation() } }
+    }
+    var raga: String {
+        didSet { if raga != oldValue { notifyMutation() } }
+    }
+    var taal: TaalID {
+        didSet {
+            if taal != oldValue {
+                normalizeWithoutNotifying()
+                notifyMutation()
+            }
+        }
+    }
+    var form: CompositionForm {
+        didSet { if form != oldValue { notifyMutation() } }
+    }
+    var samOffset: Int {
+        didSet { if samOffset != oldValue { notifyMutation() } }
+    }
+    var laya: String {
+        didSet { if laya != oldValue { notifyMutation() } }
+    }
+    var bpm: String {
+        didSet { if bpm != oldValue { notifyMutation() } }
+    }
+    var notes: String {
+        didSet { if notes != oldValue { notifyMutation() } }
+    }
+    var sections: [CompositionSection] {
+        didSet {
+            attachHandlers()
+            notifyMutation()
+        }
+    }
+    /// Optional custom performance order. Empty means use `defaultPerformanceSteps()`.
+    var performance: [PerformanceStep] {
+        didSet { if performance != oldValue { notifyMutation() } }
+    }
 
-    init(title: String = "",
-         raga: String = "",
-         taal: TaalID = .teentaal,
-         form: CompositionForm = .bandish,
-         samOffset: Int = 1,
-         laya: String = "",
-         bpm: String = "",
-         notes: String = "",
-         sections: [CompositionSection]? = nil,
-         performance: [PerformanceStep] = []) {
+    /// Monotonic counter incremented on every edit (lightweight dirty/change signal).
+    @ObservationIgnored private(set) var revision: UInt64 = 0
+
+    /// Synchronous mutation hook used by LibraryWorkspace for zero-overhead autosave scheduling.
+    @ObservationIgnored var onMutation: (() -> Void)?
+
+    /// Optional UndoManager attached by the active editor window.
+    @ObservationIgnored weak var undoManager: UndoManager?
+
+    @ObservationIgnored private var suppressMutationNotifications = false
+
+    init(
+        title: String = "",
+        raga: String = "",
+        taal: TaalID = .teentaal,
+        form: CompositionForm = .bandish,
+        samOffset: Int = 1,
+        laya: String = "",
+        bpm: String = "",
+        notes: String = "",
+        sections: [CompositionSection]? = nil,
+        performance: [PerformanceStep] = []
+    ) {
         self.title = title
         self.raga = raga
         self.taal = taal
@@ -171,137 +278,306 @@ final class Composition: Codable {
         self.laya = laya
         self.bpm = bpm
         self.notes = notes
-        self.sections = sections ?? [CompositionSection(matras: taal.matras)]
+        self.sections = sections ?? [
+            CompositionSection(name: "स्थायी", lines: [Line.empty(type: .notation, matras: taal.matras)])
+        ]
         self.performance = performance
+        self.normalizeWithoutNotifying()
+        self.attachHandlers()
     }
 
     enum CodingKeys: String, CodingKey {
         case title, raga, taal, form, samOffset, laya, bpm, notes, sections, performance
     }
 
-    required convenience init(from decoder: Decoder) throws {
+    required init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(
-            title:     (try? c.decodeIfPresent(String.self,  forKey: .title))     ?? "",
-            raga:      (try? c.decodeIfPresent(String.self,  forKey: .raga))      ?? "",
-            taal:      (try? c.decodeIfPresent(TaalID.self,  forKey: .taal))      ?? .teentaal,
-            form:      (try? c.decodeIfPresent(CompositionForm.self, forKey: .form)) ?? .bandish,
-            samOffset: (try? c.decodeIfPresent(Int.self,     forKey: .samOffset)) ?? 1,
-            laya:      (try? c.decodeIfPresent(String.self,  forKey: .laya))      ?? "",
-            bpm:       (try? c.decodeIfPresent(String.self,  forKey: .bpm))       ?? "",
-            notes:     (try? c.decodeIfPresent(String.self,  forKey: .notes))     ?? "",
-            sections:  (try? c.decodeIfPresent([CompositionSection].self, forKey: .sections)) ?? nil,
-            performance: (try? c.decodeIfPresent([PerformanceStep].self, forKey: .performance)) ?? []
-        )
+        self.title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        self.raga = try c.decodeIfPresent(String.self, forKey: .raga) ?? ""
+        self.taal = try c.decodeIfPresent(TaalID.self, forKey: .taal) ?? .teentaal
+        self.form = try c.decodeIfPresent(CompositionForm.self, forKey: .form) ?? .bandish
+        self.samOffset = try c.decodeIfPresent(Int.self, forKey: .samOffset) ?? 1
+        self.laya = try c.decodeIfPresent(String.self, forKey: .laya) ?? ""
+        self.bpm = try c.decodeIfPresent(String.self, forKey: .bpm) ?? ""
+        self.notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        self.sections = try c.decodeIfPresent([CompositionSection].self, forKey: .sections) ?? []
+        self.performance = try c.decodeIfPresent([PerformanceStep].self, forKey: .performance) ?? []
+        self.normalizeWithoutNotifying()
+        self.attachHandlers()
     }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(title,     forKey: .title)
-        try c.encode(raga,      forKey: .raga)
-        try c.encode(taal,      forKey: .taal)
-        try c.encode(form,      forKey: .form)
+        try c.encode(title, forKey: .title)
+        try c.encode(raga, forKey: .raga)
+        try c.encode(taal, forKey: .taal)
+        try c.encode(form, forKey: .form)
         try c.encode(samOffset, forKey: .samOffset)
-        try c.encode(laya,      forKey: .laya)
-        try c.encode(bpm,       forKey: .bpm)
-        try c.encode(notes,     forKey: .notes)
-        try c.encode(sections,  forKey: .sections)
-        if !performance.isEmpty { try c.encode(performance, forKey: .performance) }
-    }
-}
-
-// MARK: - Performance structure
-
-extension Composition {
-    /// Notation-line indices (into `section.lines`) of a section, in order.
-    func notationLineIndices(in section: Int) -> [Int] {
-        guard sections.indices.contains(section) else { return [] }
-        return sections[section].lines.enumerated()
-            .filter { $0.element.type == .notation }.map { $0.offset }
+        try c.encode(laya, forKey: .laya)
+        try c.encode(bpm, forKey: .bpm)
+        try c.encode(notes, forKey: .notes)
+        try c.encode(sections, forKey: .sections)
+        if !performance.isEmpty {
+            try c.encode(performance, forKey: .performance)
+        }
     }
 
-    /// The mukhda — the first notation line of the first section that has one.
+    // MARK: - Mutation Plumbing
+
+    private func notifyMutation() {
+        guard !suppressMutationNotifications else { return }
+        revision &+= 1
+        onMutation?()
+    }
+
+    private func attachHandlers() {
+        let handler: () -> Void = { [weak self] in
+            self?.notifyMutation()
+        }
+        for section in sections {
+            section.onChange = handler
+        }
+    }
+
+    private func performBatch(_ body: () -> Void) {
+        let wasSuppressed = suppressMutationNotifications
+        suppressMutationNotifications = true
+        body()
+        suppressMutationNotifications = wasSuppressed
+        attachHandlers()
+        if !wasSuppressed {
+            notifyMutation()
+        }
+    }
+
+    // MARK: - Snapshot-Based Undo Support
+
+    /// Captures a lightweight JSON snapshot before a structural edit so Cmd+Z restores exact state
+    /// (including cells truncated by a taal change or deleted sections/lines).
+    func withUndo(actionName: String, _ mutation: () -> Void) {
+        let beforeData = try? Self.snapshotEncoder.encode(self)
+        mutation()
+        guard let beforeData, let um = undoManager else { return }
+        um.registerUndo(withTarget: self) { target in
+            target.restoreSnapshot(beforeData, actionName: actionName)
+        }
+        um.setActionName(actionName)
+    }
+
+    /// Undo for one cell's text. Addressed by position, because undoing a structural edit replaces the
+    /// cell objects and an undo aimed at the old one would do nothing.
+    func registerCellUndo(section: Int, line: Int, cell: Int, restoring text: String) {
+        guard let um = undoManager else { return }
+        um.registerUndo(withTarget: self) { target in
+            guard target.sections.indices.contains(section),
+                  target.sections[section].lines.indices.contains(line),
+                  target.sections[section].lines[line].cells.indices.contains(cell) else { return }
+            let box = target.sections[section].lines[line].cells[cell]
+            target.registerCellUndo(section: section, line: line, cell: cell, restoring: box.text)
+            box.text = text
+        }
+        um.setActionName("Edit Cell")
+    }
+
+    private func restoreSnapshot(_ data: Data, actionName: String) {
+        guard let restored = try? JSONDecoder().decode(Composition.self, from: data) else { return }
+        let currentData = try? Self.snapshotEncoder.encode(self)
+        performBatch {
+            self.title = restored.title
+            self.raga = restored.raga
+            self.taal = restored.taal
+            self.form = restored.form
+            self.samOffset = restored.samOffset
+            self.laya = restored.laya
+            self.bpm = restored.bpm
+            self.notes = restored.notes
+            self.sections = restored.sections
+            self.performance = restored.performance
+        }
+        if let currentData, let um = undoManager {
+            um.registerUndo(withTarget: self) { target in
+                target.restoreSnapshot(currentData, actionName: actionName)
+            }
+            um.setActionName(actionName)
+        }
+    }
+
+    private static let snapshotEncoder = JSONEncoder()
+
+    // MARK: - Safe Structural Edits
+
+    func changeTaal(to newTaal: TaalID) {
+        guard newTaal != taal else { return }
+        withUndo(actionName: "Change Taal") {
+            self.taal = newTaal
+        }
+    }
+
+    func changeForm(to newForm: CompositionForm) {
+        guard newForm != form else { return }
+        withUndo(actionName: "Change Form") {
+            self.form = newForm
+        }
+    }
+
+    func addSection(name: String? = nil) {
+        let defaultName = name ?? (sections.count == 1 ? "अन्तरा" : "Section \(sections.count + 1)")
+        withUndo(actionName: "Add Section") {
+            let section = CompositionSection(
+                name: defaultName,
+                lines: [Line.empty(type: .notation, matras: taal.matras)]
+            )
+            self.sections.append(section)
+        }
+    }
+
+    func removeSection(id: UUID) {
+        guard sections.count > 1,
+              let idx = sections.firstIndex(where: { $0.id == id }) else { return }
+        withUndo(actionName: "Remove Section") {
+            self.performBatch {
+                self.sections.remove(at: idx)
+                // Re-index custom performance steps so subsequent sections don't silently shift.
+                if !self.performance.isEmpty {
+                    self.performance = self.performance.compactMap { step in
+                        if step.section == idx { return nil }
+                        var adjusted = step
+                        if adjusted.section > idx { adjusted.section -= 1 }
+                        return adjusted
+                    }
+                }
+            }
+        }
+    }
+
+    func addLine(type: LineType, toSection sectionID: UUID) {
+        guard let idx = sections.firstIndex(where: { $0.id == sectionID }) else { return }
+        withUndo(actionName: type == .notation ? "Add Notation Row" : "Add Lyric Row") {
+            let line = Line.empty(type: type, matras: taal.matras)
+            self.sections[idx].lines.append(line)
+        }
+    }
+
+    func removeLine(id lineID: UUID, fromSection sectionID: UUID) {
+        guard let sIdx = sections.firstIndex(where: { $0.id == sectionID }),
+              sections[sIdx].lines.count > 1,
+              let lIdx = sections[sIdx].lines.firstIndex(where: { $0.id == lineID }) else { return }
+        withUndo(actionName: "Remove Row") {
+            self.performBatch {
+                self.sections[sIdx].lines.remove(at: lIdx)
+                if !self.performance.isEmpty {
+                    self.performance = self.performance.compactMap { step in
+                        if step.section == sIdx {
+                            if step.line == lIdx { return nil }
+                            var adjusted = step
+                            if adjusted.line > lIdx { adjusted.line -= 1 }
+                            return adjusted
+                        }
+                        return step
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Normalization
+
+    func normalize() {
+        normalizeWithoutNotifying()
+        attachHandlers()
+    }
+
+    private func normalizeWithoutNotifying() {
+        let wasSuppressed = suppressMutationNotifications
+        suppressMutationNotifications = true
+        defer { suppressMutationNotifications = wasSuppressed }
+
+        let m = taal.matras
+        if sections.isEmpty {
+            sections = [CompositionSection(name: "स्थायी", lines: [Line.empty(type: .notation, matras: m)])]
+        }
+        for section in sections {
+            if section.lines.isEmpty {
+                section.lines = [Line.empty(type: .notation, matras: m)]
+            }
+            for line in section.lines {
+                if line.cells.count < m {
+                    line.cells.append(contentsOf: (0..<(m - line.cells.count)).map { _ in CellBox("") })
+                } else if line.cells.count > m {
+                    line.cells = Array(line.cells.prefix(m))
+                }
+            }
+        }
+    }
+
+    // MARK: - Performance Order
+
+    /// First notation line of the first section that has one.
     var mukhda: (section: Int, line: Int)? {
-        for si in sections.indices {
-            if let li = notationLineIndices(in: si).first { return (si, li) }
+        for (si, section) in sections.enumerated() {
+            if let li = section.lines.firstIndex(where: { $0.type == .notation }) {
+                return (si, li)
+            }
         }
         return nil
     }
 
-    /// The default mukhda-return performance: each section's lines (its first
-    /// line twice), with a return to the mukhda after every section, closing on
-    /// the mukhda (Sam).
+    /// Standard Hindustani concert progression:
+    /// Each section's opening line ×2, remaining lines ×1, returning to the mukhda ×1 at the end of each section
+    /// (skipping a redundant trailing mukhda return when a section consists solely of the mukhda itself).
     func defaultPerformanceSteps() -> [PerformanceStep] {
-        guard let mukhda else { return [] }
+        guard let mukhda = mukhda else { return [] }
         var steps: [PerformanceStep] = []
-        for si in sections.indices {
-            let lines = notationLineIndices(in: si)
-            guard !lines.isEmpty else { continue }
-            for (idx, li) in lines.enumerated() {
-                steps.append(PerformanceStep(section: si, line: li, repeats: idx == 0 ? 2 : 1))
+        for (si, section) in sections.enumerated() {
+            let notationLines = section.lines.indices.filter { section.lines[$0].type == .notation }
+            guard let first = notationLines.first else { continue }
+            steps.append(PerformanceStep(section: si, line: first, repeats: 2))
+            for li in notationLines.dropFirst() {
+                steps.append(PerformanceStep(section: si, line: li, repeats: 1))
             }
-            steps.append(PerformanceStep(section: mukhda.section, line: mukhda.line, repeats: 1))
+            // Return to mukhda unless this section only had the mukhda line itself.
+            let isOnlyMukhda = (si == mukhda.section && notationLines.count == 1 && first == mukhda.line)
+            if !isOnlyMukhda {
+                steps.append(PerformanceStep(section: mukhda.section, line: mukhda.line, repeats: 1))
+            }
         }
         return steps
     }
 
-    func isValidStep(_ s: PerformanceStep) -> Bool {
-        sections.indices.contains(s.section)
-            && sections[s.section].lines.indices.contains(s.line)
-            && sections[s.section].lines[s.line].type == .notation
-    }
-
-    /// The step list actually in effect: the custom `performance` (valid steps
-    /// only) if any, else the generated default.
+    /// Valid custom steps if present, otherwise `defaultPerformanceSteps()`.
     func effectivePerformanceSteps() -> [PerformanceStep] {
-        let valid = performance.filter(isValidStep)
+        let valid = performance.filter {
+            sections.indices.contains($0.section)
+                && sections[$0.section].lines.indices.contains($0.line)
+                && sections[$0.section].lines[$0.line].type == .notation
+        }
         return valid.isEmpty ? defaultPerformanceSteps() : valid
     }
 
-    /// The fully expanded play order — one entry per repeat, so a ×2 step becomes
-    /// two consecutive units. Structured forms follow the performance plan;
-    /// others play every notation line once. The single source of truth for both
-    /// the audio timeline and the now-playing rows, so the cursor and the
-    /// karaoke rows line up.
-    func performanceUnits() -> [(section: Int, line: Int)] {
-        let steps = form.isStructured ? effectivePerformanceSteps() : []
-        let rows = steps.isEmpty
-            ? linearLineRefs().map { PerformanceStep(section: $0.section, line: $0.line, repeats: 1) }
-            : steps
-        return rows.flatMap {
-            Array(repeating: (section: $0.section, line: $0.line), count: max(1, $0.repeats))
-        }
+    /// Single source of truth for playback and Now Playing rows.
+    struct PerformanceUnit: Equatable, Sendable {
+        let stepIndex: Int
+        let section: Int
+        let line: Int
     }
 
-    func linearLineRefs() -> [(section: Int, line: Int)] {
-        var refs: [(section: Int, line: Int)] = []
-        for si in sections.indices {
-            for li in notationLineIndices(in: si) { refs.append((si, li)) }
-        }
-        return refs
-    }
-}
-
-extension Composition {
-    var matras: Int { taal.matras }
-
-    /// Ensure every line has exactly `matras` cells. Pads with empties or truncates.
-    func normalize() {
-        let m = matras
-        for s in sections {
-            for l in s.lines {
-                if l.cells.count < m {
-                    l.cells.append(contentsOf: (l.cells.count..<m).map { _ in CellBox() })
-                } else if l.cells.count > m {
-                    l.cells = Array(l.cells.prefix(m))
+    func performanceUnits() -> [PerformanceUnit] {
+        var units: [PerformanceUnit] = []
+        if form.isStructured {
+            for (stepIndex, step) in effectivePerformanceSteps().enumerated() {
+                for _ in 0..<max(1, step.repeats) {
+                    units.append(PerformanceUnit(stepIndex: stepIndex, section: step.section, line: step.line))
                 }
             }
-            if s.lines.isEmpty {
-                s.lines = [Line(type: .notation, cells: Array(repeating: "", count: m))]
+        } else {
+            var stepIndex = 0
+            for (si, section) in sections.enumerated() {
+                for (li, line) in section.lines.enumerated() where line.type == .notation {
+                    units.append(PerformanceUnit(stepIndex: stepIndex, section: si, line: li))
+                    stepIndex += 1
+                }
             }
         }
-        if sections.isEmpty {
-            sections = [CompositionSection(matras: m)]
-        }
+        return units
     }
 }

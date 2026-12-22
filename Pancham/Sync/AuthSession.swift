@@ -6,36 +6,43 @@ struct Account: Codable, Equatable, Sendable {
     let email: String
     let isAdmin: Bool
 
-    /// The one rule for changing notations: your own are yours; global ones are admins'.
+    /// Private notations are editable by their owner; global notations only by admins.
     func canEdit(_ scope: SyncScope) -> Bool { scope == .private || isAdmin }
 }
 
-/// What is kept between launches: enough to stay signed in and work offline.
-struct StoredSession: Codable, Equatable {
+/// Persisted session enabling instant offline launch.
+struct StoredSession: Codable, Equatable, Sendable {
     var account: Account
     var refreshToken: String
     var accessToken: String
     var expiresAt: Date
 }
 
-/// Email-code sign-in and the session that follows it.
-///
-/// The refresh token lives in `session.json` beside the cache, readable only by you (0600). It is a
-/// file rather than a Keychain item because this build is ad-hoc signed, which makes every rebuild a
-/// different app to the Keychain and prompts for the login password each time; the token is
-/// revoked by signing out, and idles out after 90 days. Move it to the Keychain when the app has a
-/// stable signing identity.
-///
-/// Launching never needs the network: a stored session is signed in, and notations open from the
-/// local cache. The access token (an hour) is refreshed only when something is about to use it.
+extension JSONDecoder {
+    static let iso: JSONDecoder = {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }()
+}
+
+extension JSONEncoder {
+    static let iso: JSONEncoder = {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        return e
+    }()
+}
+
+/// Email-code sign-in and generation-guarded token lifecycle.
 @MainActor @Observable
 final class AuthSession {
     private(set) var account: Account?
     private var stored: StoredSession?
-    @ObservationIgnored private let transport: HTTPTransport
+    @ObservationIgnored let transport: HTTPTransport
     @ObservationIgnored private let file: URL
-    @ObservationIgnored private var refreshing: Task<StoredSession, Error>?
-    /// Bumped by sign-out, so a refresh that was already on its way can't sign you back in.
+    @ObservationIgnored private var refreshing: (generation: Int, task: Task<StoredSession, Error>)?
+    /// Incremented on sign-out and sign-in so stale in-flight refreshes can never affect a newer session.
     @ObservationIgnored private var generation = 0
 
     var config: ServerConfig { transport.config }
@@ -50,9 +57,9 @@ final class AuthSession {
         }
     }
 
-    /// ~/Library/Application Support/Pancham, or $PANCHAM_DATA_DIR: how a development run (against
-    /// server/dev_stack.py) keeps its session and cache apart from the real ones.
-    nonisolated static func defaultDirectory(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
+    nonisolated static func defaultDirectory(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> URL {
         if let dir = environment["PANCHAM_DATA_DIR"], !dir.isEmpty {
             return URL(fileURLWithPath: dir, isDirectory: true)
         }
@@ -60,124 +67,183 @@ final class AuthSession {
         return base.appendingPathComponent("Pancham", isDirectory: true)
     }
 
-    // MARK: Sign in
+    // MARK: - Sign In / Out
 
-    /// Ask for a six-digit code to be emailed. Throws `.rejected` with the server's wording when the
-    /// address isn't on the list or codes are being asked for too fast.
     func requestCode(email: String) async throws {
-        let (status, data) = try await transport.send(
-            "POST", transport.config.authURL, path: "auth/v1/otp",
-            body: try JSONSerialization.data(withJSONObject: ["email": email]))
-        try Self.check(status, data)
+        let body = try JSONSerialization.data(withJSONObject: ["email": email])
+        let (status, data) = try await transport.send("POST", transport.config.authURL, path: "auth/v1/otp", body: body)
+        try Self.check(status, data, isRefresh: false)
     }
 
     func verify(email: String, code: String) async throws {
-        let (status, data) = try await transport.send(
-            "POST", transport.config.authURL, path: "auth/v1/verify",
-            body: try JSONSerialization.data(withJSONObject: ["email": email, "token": code]))
-        try Self.check(status, data)
-        adopt(try Self.parseTokens(data, now: Date()))
+        let body = try JSONSerialization.data(withJSONObject: ["email": email, "token": code])
+        let (status, data) = try await transport.send("POST", transport.config.authURL, path: "auth/v1/verify", body: body)
+        try Self.check(status, data, isRefresh: false)
+        let session = try Self.parseTokens(data, now: Date())
+        generation += 1
+        refreshing?.task.cancel()
+        refreshing = nil
+        adopt(session)
     }
 
     func signOut() async {
-        let s = stored
+        let previous = stored
         generation += 1
+        refreshing?.task.cancel()
         refreshing = nil
         stored = nil
         account = nil
         try? FileManager.default.removeItem(at: file)
-        guard let s else { return }
-        // Best effort: if the server can't be reached the token still idles out in 90 days.
+        guard let previous else { return }
         _ = try? await transport.send(
-            "POST", transport.config.authURL, path: "auth/v1/logout",
-            body: try? JSONSerialization.data(withJSONObject: ["refresh_token": s.refreshToken]),
-            bearer: s.accessToken)
+            "POST",
+            transport.config.authURL,
+            path: "auth/v1/logout",
+            body: try? JSONSerialization.data(withJSONObject: ["refresh_token": previous.refreshToken]),
+            bearer: previous.accessToken
+        )
     }
 
-    // MARK: Tokens
+    // MARK: - Tokens
 
-    /// A bearer token good for at least a minute, refreshing first if need be. `.signedOut` when the
-    /// server says the session is over (and the app goes back to sign-in); `.offline` leaves the
-    /// session alone.
-    func accessToken(forceRefresh: Bool = false) async throws -> String {
+    /// Returns a bearer token valid for at least 60 seconds, coalescing concurrent refreshes.
+    /// Pass `rejectedToken` when retrying after a 401 so parallel 401s reuse an already-refreshed token.
+    func accessToken(forceRefresh: Bool = false, rejectedToken: String? = nil) async throws -> String {
         guard let s = stored else { throw RemoteError.signedOut }
-        if !forceRefresh, s.expiresAt.timeIntervalSinceNow > 60 { return s.accessToken }
-        // One refresh at a time: everything that finds the token stale waits on the same request.
-        let task: Task<StoredSession, Error>
-        if let refreshing {
-            task = refreshing
-        } else {
-            task = Task { try await self.refresh(using: s.refreshToken) }
-            refreshing = task
+        if forceRefresh, let rejected = rejectedToken, s.accessToken != rejected, s.expiresAt.timeIntervalSinceNow > 60 {
+            return s.accessToken
         }
-        defer { if refreshing == task { refreshing = nil } }
+        if !forceRefresh, s.expiresAt.timeIntervalSinceNow > 60 {
+            return s.accessToken
+        }
+
+        let startedGen = generation
+        let task: Task<StoredSession, Error>
+        if let active = refreshing, active.generation == startedGen {
+            task = active.task
+        } else {
+            let refreshToken = s.refreshToken
+            let newTask = Task { try await self.refresh(using: refreshToken, generation: startedGen) }
+            refreshing = (startedGen, newTask)
+            task = newTask
+        }
+
+        defer {
+            if refreshing?.task == task {
+                refreshing = nil
+            }
+        }
+
         do {
-            return try await task.value.accessToken
+            let updated = try await task.value
+            guard generation == startedGen else { throw RemoteError.signedOut }
+            return updated.accessToken
         } catch RemoteError.rejected(let code, _) where code == "refresh_token_not_found" {
-            stored = nil
-            account = nil
-            try? FileManager.default.removeItem(at: file)
+            // Only wipe the session if no newer sign-in/sign-out happened while refreshing.
+            if generation == startedGen {
+                stored = nil
+                account = nil
+                try? FileManager.default.removeItem(at: file)
+            }
+            throw RemoteError.signedOut
+        } catch RemoteError.signedOut {
             throw RemoteError.signedOut
         }
     }
 
-    private func refresh(using refreshToken: String) async throws -> StoredSession {
-        let started = generation
+    private func refresh(using refreshToken: String, generation startedGen: Int) async throws -> StoredSession {
+        let body = try JSONSerialization.data(withJSONObject: ["refresh_token": refreshToken])
         let (status, data) = try await transport.send(
-            "POST", transport.config.authURL, path: "auth/v1/token",
+            "POST",
+            transport.config.authURL,
+            path: "auth/v1/token",
             query: [URLQueryItem(name: "grant_type", value: "refresh_token")],
-            body: try JSONSerialization.data(withJSONObject: ["refresh_token": refreshToken]))
-        try Self.check(status, data)
+            body: body
+        )
+        // Check generation before interpreting errors so a revoked token from an old session is ignored.
+        guard generation == startedGen else { throw RemoteError.signedOut }
+        try Self.check(status, data, isRefresh: true)
         let fresh = try Self.parseTokens(data, now: Date())
-        guard started == generation else { throw RemoteError.signedOut }      // signed out meanwhile
+        guard generation == startedGen else { throw RemoteError.signedOut }
         adopt(fresh)
         return fresh
     }
 
-    // MARK: Internals
-
     private func adopt(_ s: StoredSession) {
         stored = s
         account = s.account
+        let dir = file.deletingLastPathComponent()
         let fm = FileManager.default
-        try? fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
-                                attributes: [.posixPermissions: 0o700])
-        // Written to a private temporary file first, so the token is never readable by anyone else,
-        // not even for the moment between writing and tightening the permissions.
-        if let data = try? JSONEncoder.iso.encode(s) {
-            let temp = file.deletingLastPathComponent().appendingPathComponent(".session.json.tmp")
-            try? fm.removeItem(at: temp)
-            if fm.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]) {
-                _ = try? fm.replaceItemAt(file, withItemAt: temp)
-            }
+        do {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            let data = try JSONEncoder.iso.encode(s)
+            try data.write(to: file, options: .atomic)
+            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        } catch {
+            // Keep in-memory session active; persistence failure will retry on next refresh.
         }
     }
 
-    private static func check(_ status: Int, _ data: Data) throws {
-        guard !(200..<300).contains(status) else { return }
-        let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        let code = obj?["error_code"] as? String ?? "http_\(status)"
-        let msg = obj?["msg"] as? String ?? "The server answered \(status)."
-        // Not the sign-in server's own answer (Cloudflare's 403 or 429, a gateway error): not a refusal.
-        if obj == nil { throw RemoteError.server(status: status, message: "The server couldn't be reached properly (HTTP \(status)).") }
-        throw RemoteError.rejected(code: code, message: msg)
+    // MARK: - Response Parsing
+
+    private static func check(_ status: Int, _ data: Data, isRefresh: Bool) throws {
+        if (200..<300).contains(status) { return }
+        if status == 429 || status == 408 {
+            let msg = parseMessage(data) ?? "Too many requests — try again shortly."
+            if isRefresh {
+                throw RemoteError.server(status: status, message: msg)
+            }
+            throw RemoteError.rejected(code: "rate_limited", message: msg)
+        }
+        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let code = json["error_code"] as? String {
+            let msg = (json["msg"] as? String) ?? (json["message"] as? String) ?? code
+            if isRefresh && code != "refresh_token_not_found" {
+                // During background token refresh, non-revocation auth errors shouldn't permanently
+                // mark individual notations as refused.
+                throw RemoteError.server(status: status, message: msg)
+            }
+            throw RemoteError.rejected(code: code, message: msg)
+        }
+        let body = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if status == 403 && (body.isEmpty || body.lowercased().contains("<html")) {
+            throw RemoteError.server(
+                status: status,
+                message: "Blocked by Cloudflare Access. Rebuild Pancham with a valid service token in Config/Local.xcconfig."
+            )
+        }
+        if status == 404 && body.isEmpty {
+            throw RemoteError.server(
+                status: status,
+                message: "Pancham server route not found (404). Check kamaji's tunnel ingress config."
+            )
+        }
+        let cleanBody = body.lowercased().contains("<html") ? "Unexpected HTML response from server." : body
+        throw RemoteError.server(status: status, message: cleanBody.isEmpty ? "Unexpected auth response." : cleanBody)
     }
 
-    static func parseTokens(_ data: Data, now: Date) throws -> StoredSession {
-        guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let access = o["access_token"] as? String, let refresh = o["refresh_token"] as? String,
-              let user = o["user"] as? [String: Any], let idString = user["id"] as? String,
-              let id = UUID(uuidString: idString), let email = user["email"] as? String
-        else { throw RemoteError.server(status: 200, message: "The sign-in answer wasn't understood.") }
-        let ttl = (o["expires_in"] as? Double) ?? 3600
-        return StoredSession(account: Account(id: id, email: email, isAdmin: user["admin"] as? Bool ?? false),
-                             refreshToken: refresh, accessToken: access, expiresAt: now.addingTimeInterval(ttl))
+    private static func parseMessage(_ data: Data) -> String? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return (json["msg"] as? String) ?? (json["message"] as? String)
     }
-}
 
-extension JSONDecoder {
-    static var iso: JSONDecoder { let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601; return d }
-}
-extension JSONEncoder {
-    static var iso: JSONEncoder { let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; return e }
+    private static func parseTokens(_ data: Data, now: Date) throws -> StoredSession {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let access = json["access_token"] as? String,
+              let refresh = json["refresh_token"] as? String,
+              let expiresIn = (json["expires_in"] as? NSNumber)?.doubleValue,
+              let user = json["user"] as? [String: Any],
+              let idStr = user["id"] as? String,
+              let id = UUID(uuidString: idStr),
+              let email = user["email"] as? String else {
+            throw RemoteError.server(status: 200, message: "Malformed sign-in response.")
+        }
+        let isAdmin = (user["admin"] as? Bool) ?? false
+        return StoredSession(
+            account: Account(id: id, email: email, isAdmin: isAdmin),
+            refreshToken: refresh,
+            accessToken: access,
+            expiresAt: now.addingTimeInterval(expiresIn)
+        )
+    }
 }

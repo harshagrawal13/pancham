@@ -1,69 +1,81 @@
+import AVFoundation
 import Foundation
 
-/// One articulation of a tabla bol against the bundled `tabla.sf2` voice.
-/// `fixed` strokes play a recorded sample at its own key; `tuned` plays the
-/// ringing dayan, transposed so it sounds at the chosen Sa.
-enum TablaStroke {
-    case fixed(UInt8)
-    case tuned
+/// Accent class for each matra of a taal cycle in the metronome.
+enum MetronomeBeat: Sendable {
+    case sam     // X (beat 1)
+    case tali    // 2, 3 (clap)
+    case khali   // 0 (wave)
+    case matra   // regular beat
+
+    static func classify(marker: String) -> MetronomeBeat {
+        switch marker {
+        case "X": return .sam
+        case "0": return .khali
+        case "":  return .matra
+        default:  return .tali
+        }
+    }
 }
 
-/// Keys in `tabla.sf2` for the dry (un-pitched) strokes. Must match
-/// `Tools/build_tabla_sf2.py`.
-enum TablaKey {
-    static let ghe:    UInt8 = 24
-    static let ke:     UInt8 = 26
-    static let te:     UInt8 = 28
-    static let na:     UInt8 = 30
-    static let naOpen: UInt8 = 32
-    static let dha:    UInt8 = 34
-    static let dhin:   UInt8 = 36
-}
+/// Pre-rendered woodblock click buffers played via Apple's native AVAudioPlayerNode.
+/// CoreAudio handles sample-rate conversion automatically for any output device
+/// (16 kHz Bluetooth HFP, 44.1 kHz, 48 kHz, 96 kHz) with zero Swift audio-thread callbacks.
+final class MetronomeBuffers: @unchecked Sendable {
+    let format: AVAudioFormat
+    let sam: AVAudioPCMBuffer
+    let tali: AVAudioPCMBuffer
+    let khali: AVAudioPCMBuffer
+    let matra: AVAudioPCMBuffer
 
-/// A tabla bol, resolved to its sample stroke(s). Dha and Dhin are both-drum
-/// composites built from the ringing mmiron strokes so they match Tin/Ta's
-/// mellow character:
-///   Dha  = Ge (bayan) + Na-open (the ringing dayan rim stroke)
-///   Dhin = Ge (bayan) + Tin (the ringing dayan, tuned to Sa)
-/// Tin is the ringing dayan alone; Ta/Na are the rim stroke.
-enum TablaBol {
-    case dha, dhin, tin, ta, na, tit, ke, ge, rest
+    init() {
+        let sr: Double = 44100
+        let fmt = AVAudioFormat(standardFormatWithSampleRate: sr, channels: 2)!
+        self.format = fmt
+        self.sam   = Self.makeClick(format: fmt, freq1: 1140, freq2: 2280, amp: 0.90, decay: 75,  dur: 0.055)
+        self.tali  = Self.makeClick(format: fmt, freq1: 840,  freq2: 1680, amp: 0.70, decay: 95,  dur: 0.042)
+        self.khali = Self.makeClick(format: fmt, freq1: 620,  freq2: 1240, amp: 0.65, decay: 85,  dur: 0.045)
+        self.matra = Self.makeClick(format: fmt, freq1: 480,  freq2: 960,  amp: 0.35, decay: 125, dur: 0.030)
+    }
 
-    var strokes: [TablaStroke] {
-        switch self {
-        case .rest:    return []
-        case .ge:      return [.fixed(TablaKey.ghe)]
-        case .ke:      return [.fixed(TablaKey.ke)]
-        case .tit:     return [.fixed(TablaKey.te)]
-        case .na, .ta: return [.fixed(TablaKey.na)]
-        case .tin:     return [.tuned]
-        case .dha:     return [.fixed(TablaKey.ghe), .fixed(TablaKey.naOpen)]
-        case .dhin:    return [.fixed(TablaKey.ghe), .tuned]
+    func buffer(for beat: MetronomeBeat) -> AVAudioPCMBuffer {
+        switch beat {
+        case .sam:   return sam
+        case .tali:  return tali
+        case .khali: return khali
+        case .matra: return matra
         }
     }
 
-    /// Extra lead (seconds) for this bol on top of the global tabla lead.
-    var extraLead: Double { 0 }
-}
+    private static func makeClick(
+        format: AVAudioFormat,
+        freq1: Double,
+        freq2: Double,
+        amp: Double,
+        decay: Double,
+        dur: Double
+    ) -> AVAudioPCMBuffer {
+        let sr = format.sampleRate
+        let count = AVAudioFrameCount(max(64, Int(sr * dur)))
+        let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: count)!
+        buf.frameLength = count
+        guard let chData = buf.floatChannelData else { return buf }
 
-/// The theka (cyclic stroke pattern) for each taal. Length matches the taal's
-/// matra count so matra `k` of any line maps to `pattern[k % matras]`.
-enum Theka {
-    static func pattern(for taal: TaalID) -> [TablaBol] {
-        switch taal {
-        case .teentaal, .teentaal_khali:
-            // Dha Dhin Dhin Dha | Dha Dhin Dhin Dha | Dha Tin Tin Ta | Ta Dhin Dhin Dha
-            return [.dha, .dhin, .dhin, .dha,
-                    .dha, .dhin, .dhin, .dha,
-                    .dha, .tin,  .tin,  .ta,
-                    .ta,  .dhin, .dhin, .dha]
-        case .deepchandi:
-            // Simplified: Dha Dhin Dhin Dha Dhin Dha Dhin — a 7-bol pattern
-            // that cycles twice across the 14 matras (one bol per beat).
-            return [.dha, .dhin, .dhin, .dha, .dhin, .dha, .dhin]
-        case .kaharwa:
-            // 8 matras (4+4): Dha Ge Na Tin | Ka Dhin Na Tin
-            return [.dha, .ge, .na, .tin, .ke, .dhin, .na, .tin]
+        let dt = 1.0 / sr
+        let twoPi = 2.0 * Double.pi
+        let fadeOutStart = Int(Double(count) * 0.85)
+        for i in 0..<Int(count) {
+            let t = Double(i) * dt
+            let attack = min(1.0, t / 0.0015)
+            let env = exp(-t * decay)
+            let tail = i >= fadeOutStart
+                ? max(0.0, 1.0 - Double(i - fadeOutStart) / Double(max(1, Int(count) - fadeOutStart)))
+                : 1.0
+            let wave = sin(twoPi * freq1 * t) * 0.75 + sin(twoPi * freq2 * t) * 0.25
+            let s = Float(wave * env * attack * tail * amp)
+            chData[0][i] = s
+            chData[1][i] = s
         }
+        return buf
     }
 }

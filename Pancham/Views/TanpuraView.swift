@@ -1,582 +1,485 @@
 import SwiftUI
 
-/// Full-window "riyaz" screen: a continuous tanpura drone plus a live vocal
-/// tuner, in the app's cream paper look. Pick where Sa sits (shown plainly as
-/// note name + harmonium key + Hz), drone Pa or Ma, and watch a line ride a
-/// vertical ladder of swaras — green when you land in tune. Tap a swara to
-/// hold it against a timer. Start a session and, when you end it, get a
-/// per-swara report and a time-agnostic score (the fraction of your sung time
-/// that was in tune).
+/// Riyaz practice screen with continuous tanpura drone and isolated 60fps vocal pitch tuner.
+/// Static controls and the 25-rung ladder never re-render on 20 Hz pitch updates.
 struct TanpuraView: View {
     @Bindable var tuner: TunerEngine
     let onClose: () -> Void
 
-    @State private var summary: RiyazSummary?
-
-    // In-tune / off-pitch accents tuned for the light paper background.
-    private let green = Color(hex: 0x2E7D46)
-    private let gold  = Color(hex: 0xA9762A)
-
-    /// Ladder spans mandra Sa … taar Sa (two octaves around Sa).
-    private let lo = -12
-    private let hi = 12
-
-    private var rungs: [Swara] { (lo...hi).map { Swara(semitone: $0) } }
-
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Theme.paper, Theme.canvas],
-                           startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
+            Theme.canvas.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                header
-                HStack(alignment: .top, spacing: 0) {
-                    ladder
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 20)
-                    sidePanel
-                        .frame(width: 300)
-                        .padding(.horizontal, 28)
-                        .padding(.vertical, 28)
-                }
-            }
+                headerBar
+                Rectangle().fill(Theme.ruleFaint).frame(height: 1)
 
-            if let summary {
-                Color.black.opacity(0.25).ignoresSafeArea()
-                    .onTapGesture {}   // block taps behind the card
-                SummaryCard(summary: summary, green: green) {
-                    self.summary = nil
+                if let err = tuner.audioError {
+                    Text(err)
+                        .font(Theme.ui(12))
+                        .foregroundStyle(Theme.danger)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .background(Theme.danger.opacity(0.08))
                 }
-                .transition(.scale(scale: 0.96).combined(with: .opacity))
+
+                if tuner.micPermission == .denied {
+                    micDeniedBanner
+                }
+
+                HStack(spacing: 24) {
+                    // Left: 2-octave swara ladder with isolated live pitch overlay
+                    ladderPanel
+                        .frame(minWidth: 320, maxWidth: 420)
+
+                    // Right: Drone controls, live readout, target hold, and riyaz session summary
+                    VStack(alignment: .leading, spacing: 18) {
+                        droneControlCard
+                        LivePitchReadoutCard(live: tuner.live, targetSemitone: tuner.targetSemitone)
+                        if let summary = tuner.lastSummary {
+                            RiyazSummaryCard(summary: summary) {
+                                tuner.startSession()
+                            }
+                        } else {
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                .padding(24)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: summary != nil)
-        .onAppear { tuner.begin() }
-        .onDisappear { tuner.end() }
+        .onAppear {
+            tuner.begin()
+        }
+        .onDisappear {
+            tuner.end()
+        }
     }
 
-    // MARK: Header
+    // MARK: - Header (Static — Zero 20 Hz Invalidation)
 
-    private var header: some View {
-        HStack(alignment: .center, spacing: 14) {
-            HStack(alignment: .lastTextBaseline, spacing: 12) {
-                Text("Tanpura")
-                    .font(Theme.display(24, weight: .medium))
+    private var headerBar: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Tanpura & Vocal Tuner")
+                    .font(Theme.display(22, weight: .medium))
                     .foregroundStyle(Theme.ink)
-                Text("तानपुरा · रियाज़")
-                    .font(Theme.deva(15))
+                Text("Use headphones so the tanpura drone doesn't bleed into the microphone.")
+                    .font(Theme.ui(11))
                     .foregroundStyle(Theme.muted)
             }
+
             Spacer()
-            scaleControls
-            sessionButton
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.ink.opacity(0.7))
-                    .frame(width: 30, height: 30)
-                    .background(Circle().fill(Theme.ink.opacity(0.06)))
+
+            Button {
+                if tuner.sessionActive {
+                    tuner.endSession()
+                } else {
+                    tuner.startSession()
+                }
+            } label: {
+                Label(
+                    tuner.sessionActive ? "End Riyaz Session" : "Start Riyaz Session",
+                    systemImage: tuner.sessionActive ? "stop.circle.fill" : "record.circle"
+                )
+                .font(Theme.ui(12, weight: .medium))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(tuner.sessionActive ? Theme.danger : Theme.accent)
+                .foregroundStyle(Theme.paper)
+                .clipShape(RoundedRectangle(cornerRadius: 5))
             }
             .buttonStyle(.plain)
-            .keyboardShortcut(.cancelAction)
+
+            Button {
+                tuner.end()
+                onClose()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.muted)
+                    .padding(7)
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.escape, modifiers: [])
+            .help("Close (Esc)")
         }
         .padding(.horizontal, 28)
         .padding(.vertical, 14)
         .background(Theme.paper)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(Theme.ink).frame(height: 1)
+    }
+
+    private var micDeniedBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "mic.slash.fill").foregroundStyle(Theme.danger)
+            Text("Microphone access is denied. Enable Pancham in System Settings → Privacy & Security → Microphone to see live pitch.")
+                .font(Theme.ui(12))
+                .foregroundStyle(Theme.ink)
+            Spacer()
+        }
+        .padding(.horizontal, 28)
+        .padding(.vertical, 10)
+        .background(Theme.danger.opacity(0.10))
+    }
+
+    // MARK: - Ladder Panel (Static Rungs + Isolated Live Pitch Line)
+
+    private var ladderPanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("SWARA LADDER")
+                    .font(Theme.ui(10, weight: .medium))
+                    .tracking(2.0)
+                    .foregroundStyle(Theme.muted)
+                Spacer()
+                if tuner.targetSemitone != nil {
+                    Button("Clear target") {
+                        tuner.targetSemitone = nil
+                    }
+                    .buttonStyle(.plain)
+                    .font(Theme.ui(10.5))
+                    .foregroundStyle(Theme.accent)
+                } else {
+                    Text("Click any swara to set target")
+                        .font(Theme.ui(10.5))
+                        .foregroundStyle(Theme.muted.opacity(0.8))
+                }
+            }
+
+            GeometryReader { geo in
+                let rungs = Swara.allRungs
+                let rowHeight = geo.size.height / CGFloat(rungs.count)
+
+                ZStack(alignment: .topLeading) {
+                    // Static 25-rung background (never re-renders at 20 Hz)
+                    VStack(spacing: 0) {
+                        ForEach(rungs) { swara in
+                            let isTarget = tuner.targetSemitone == swara.semitone
+                            let isSa = swara.pitchClass == 0
+                            HStack(spacing: 8) {
+                                Text(swara.glyph)
+                                    .font(Theme.devanagari(13, weight: isSa ? .semibold : .regular))
+                                    .foregroundStyle(isSa ? Theme.accent : Theme.ink)
+                                    .underline(swara.isKomal, color: Theme.ink)
+                                    .frame(width: 26, alignment: .trailing)
+
+                                Text(swara.roman)
+                                    .font(Theme.ui(10.5, weight: isSa ? .semibold : .regular))
+                                    .foregroundStyle(isSa ? Theme.accent : Theme.muted)
+                                    .frame(width: 30, alignment: .leading)
+
+                                Rectangle()
+                                    .fill(isSa ? Theme.accent.opacity(0.45) : Theme.ruleFaint.opacity(0.6))
+                                    .frame(height: isSa ? 1.2 : 0.6)
+
+                                if isTarget {
+                                    Image(systemName: "star.fill")
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(Theme.accent)
+                                }
+                            }
+                            .padding(.horizontal, 10)
+                            .frame(height: rowHeight)
+                            .background(isTarget ? Theme.accent.opacity(0.10) : Color.clear)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                tuner.targetSemitone = (tuner.targetSemitone == swara.semitone) ? nil : swara.semitone
+                            }
+                        }
+                    }
+
+                    // Isolated 20 Hz live pitch indicator overlay
+                    LivePitchLineOverlay(live: tuner.live, height: geo.size.height, rowHeight: rowHeight)
+                        .allowsHitTesting(false)
+                }
+            }
+            .padding(.vertical, 8)
+            .background(Theme.paper)
+            .overlay(Rectangle().strokeBorder(Theme.ruleFaint, lineWidth: 1))
         }
     }
 
-    /// Sa pitch (spelled out: note, harmonium key, Hz), Pa/Ma, drone toggle.
-    private var scaleControls: some View {
-        HStack(spacing: 18) {
-            HStack(spacing: 10) {
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text("SA = \(Self.noteName(tuner.saMidi)) · \(Self.harmoniumKey(tuner.saMidi))")
-                        .font(Theme.mono(13, weight: .semibold))
-                        .foregroundStyle(Theme.ink)
-                    Text(String(format: "%.1f Hz", Self.hz(tuner.saMidi)))
-                        .font(Theme.mono(10))
-                        .foregroundStyle(Theme.muted)
-                }
-                Stepper("", value: $tuner.saMidi, in: 45...72)
+    // MARK: - Drone Control Card (Static)
+
+    private var droneControlCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("TANPURA DRONE")
+                    .font(Theme.ui(10, weight: .medium))
+                    .tracking(2.0)
+                    .foregroundStyle(Theme.muted)
+                Spacer()
+                Toggle("Drone", isOn: $tuner.droneOn)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
                     .labelsHidden()
             }
 
-            Picker("", selection: $tuner.useMa) {
-                Text("Pa").tag(false)
-                Text("Ma").tag(true)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 96)
-
-            Button(action: tuner.toggleDrone) {
-                HStack(spacing: 6) {
-                    Image(systemName: tuner.isDroning ? "waveform" : "play.fill")
-                    Text(tuner.isDroning ? "Drone on" : "Drone")
-                }
-                .font(Theme.ui(12, weight: .medium))
-                .foregroundStyle(tuner.isDroning ? Theme.paper : Theme.ink)
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 7)
-                        .fill(tuner.isDroning ? Theme.ink : Theme.ink.opacity(0.07))
-                )
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.trailing, 6)
-    }
-
-    private var sessionButton: some View {
-        Button {
-            if tuner.sessionActive {
-                summary = tuner.endSession()
-            } else {
-                tuner.startSession()
-            }
-        } label: {
-            HStack(spacing: 6) {
-                if tuner.sessionActive {
-                    Circle().fill(Theme.danger).frame(width: 7, height: 7)
-                    Text("End session")
-                } else {
-                    Text("Start session")
-                }
-            }
-            .font(Theme.ui(12, weight: .medium))
-            .foregroundStyle(tuner.sessionActive ? Theme.danger : Theme.paper)
-            .padding(.horizontal, 14).padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 7)
-                    .fill(tuner.sessionActive ? Theme.danger.opacity(0.1) : Theme.accent)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 7)
-                    .strokeBorder(tuner.sessionActive ? Theme.danger.opacity(0.5) : .clear, lineWidth: 1)
-            )
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: Ladder
-
-    private var ladder: some View {
-        GeometryReader { geo in
-            let h = geo.size.height
-            let span = Double(hi - lo)
-            let labelX: CGFloat = 118
-            let y: (Double) -> CGFloat = { semis in
-                CGFloat((Double(hi) - semis) / span) * h
-            }
-
-            ZStack(alignment: .topLeading) {
-                // Rungs + tappable swara labels.
-                ForEach(rungs) { sw in
-                    let yy = y(Double(sw.semitone))
-                    let isNearest = tuner.nearestSemitone == sw.semitone && tuner.confident
-                    let isTarget = tuner.targetSemitone == sw.semitone
-                    let inTune = isNearest && abs(tuner.cents) <= TunerEngine.inTuneCents
-
-                    // rung line
-                    Rectangle()
-                        .fill(Theme.ink.opacity(sw.pitchClass == 0 ? 0.22 : 0.08))
-                        .frame(height: sw.pitchClass == 0 ? 1.5 : 1)
-                        .frame(maxWidth: .infinity)
-                        .position(x: geo.size.width / 2, y: yy)
-
-                    // A plain tap gesture, not a Button: these labels are
-                    // rebuilt ~20×/s while singing, and clicking a SwiftUI
-                    // Button mid-invalidation crashed in gesture dispatch.
-                    rungLabel(sw, active: isNearest, inTune: inTune, target: isTarget)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            tuner.setTarget(isTarget ? nil : sw.semitone)
-                        }
-                        .position(x: labelX / 2 + 12, y: yy)
-                }
-
-                // Live pitch line.
-                if let midi = tuner.midiFloat {
-                    let semis = midi - Double(tuner.saMidi)
-                    let clamped = min(max(semis, Double(lo)), Double(hi))
-                    let yy = y(clamped)
-                    let inTune = abs(tuner.cents) <= TunerEngine.inTuneCents
-                    let color = inTune ? green : gold
-
-                    ZStack(alignment: .trailing) {
-                        Rectangle()
-                            .fill(color)
-                            .frame(height: 2.5)
-                            .shadow(color: color.opacity(0.45), radius: 6)
-                        Circle()
-                            .fill(color)
-                            .frame(width: 13, height: 13)
-                            .shadow(color: color.opacity(0.5), radius: 7)
-                            .overlay(Circle().stroke(Theme.paper, lineWidth: 2))
-                            .offset(x: 6)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .position(x: geo.size.width / 2, y: yy)
-                    .animation(.interpolatingSpring(stiffness: 220, damping: 22), value: yy)
-                }
-            }
-        }
-        .padding(.leading, 16)
-        .padding(.trailing, 24)
-    }
-
-    private func rungLabel(_ sw: Swara, active: Bool, inTune: Bool, target: Bool) -> some View {
-        HStack(spacing: 8) {
-            if target {
-                Image(systemName: "star.fill")
-                    .font(.system(size: 9))
-                    .foregroundStyle(gold)
-            }
-            Text(sw.roman)
-                .font(Theme.mono(active ? 17 : 13, weight: active ? .bold : .regular))
-                .foregroundStyle(inTune ? green : (active ? Theme.ink : Theme.muted))
-                .komalUnderline(sw.isKomal, color: inTune ? green : (active ? Theme.ink : Theme.muted))
-            Text(sw.glyph)
-                .font(Theme.deva(active ? 18 : 14))
-                .foregroundStyle(inTune ? green : (active ? Theme.ink.opacity(0.9) : Theme.muted.opacity(0.8)))
-            octaveDots(sw.octave)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(active ? Theme.ink.opacity(0.05) : .clear)
-        )
-        .scaleEffect(active ? 1.06 : 1, anchor: .leading)
-        .animation(.easeOut(duration: 0.12), value: active)
-    }
-
-    private func octaveDots(_ octave: Int) -> some View {
-        Group {
-            if octave < 0 {
-                Circle().fill(Theme.muted).frame(width: 3, height: 3).offset(y: 5)
-            } else if octave > 0 {
-                Circle().fill(Theme.muted).frame(width: 3, height: 3).offset(y: -5)
-            }
-        }
-        .frame(width: 5)
-    }
-
-    // MARK: Side panel — readout + hold
-
-    private var sidePanel: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            readout
-            Divider().overlay(Theme.ruleFaint)
-            holdPanel
-            Spacer()
-            hint
-        }
-    }
-
-    @ViewBuilder private var readout: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("YOU'RE SINGING")
-                .font(Theme.ui(10, weight: .semibold)).tracking(2.5)
-                .foregroundStyle(Theme.muted)
-
-            if tuner.confident, let semis = tuner.nearestSemitone {
-                let sw = Swara(semitone: semis)
-                let inTune = abs(tuner.cents) <= TunerEngine.inTuneCents
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(sw.glyph)
-                        .font(Theme.deva(56, weight: .medium))
-                        .foregroundStyle(inTune ? green : Theme.ink)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(sw.roman)
-                            .font(Theme.mono(20, weight: .semibold))
-                            .foregroundStyle(inTune ? green : Theme.ink)
-                            .komalUnderline(sw.isKomal, color: inTune ? green : Theme.ink)
-                        Text(centsText)
-                            .font(Theme.mono(13))
-                            .foregroundStyle(inTune ? green : gold)
-                    }
-                }
-                centsBar(inTune: inTune)
-                if let hz = tuner.pitchHz {
-                    Text(String(format: "%.1f Hz", hz))
-                        .font(Theme.mono(11)).foregroundStyle(Theme.muted.opacity(0.7))
-                }
-            } else {
-                Text("—")
-                    .font(Theme.deva(56, weight: .medium))
-                    .foregroundStyle(Theme.ink.opacity(0.15))
-                Text(tuner.micDenied ? "Microphone access denied" : "Sing a note")
-                    .font(Theme.display(14, italic: true))
-                    .foregroundStyle(Theme.muted)
-                if tuner.micDenied {
-                    Text("Enable it in System Settings ▸ Privacy ▸ Microphone.")
-                        .font(Theme.ui(11)).foregroundStyle(Theme.muted.opacity(0.8))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-    }
-
-    private var centsText: String {
-        let c = Int(tuner.cents.rounded())
-        if abs(c) <= 3 { return "in tune" }
-        return c > 0 ? "+\(c)¢ sharp" : "\(c)¢ flat"
-    }
-
-    /// A little −50…+50 cents meter with a moving tick.
-    private func centsBar(inTune: Bool) -> some View {
-        GeometryReader { g in
-            let w = g.size.width
-            let frac = (min(max(tuner.cents, -50), 50) + 50) / 100
-            ZStack(alignment: .leading) {
-                Capsule().fill(Theme.ink.opacity(0.08)).frame(height: 4)
-                Rectangle().fill(green.opacity(0.35))
-                    .frame(width: w * CGFloat(TunerEngine.inTuneCents / 50), height: 4)
-                    .position(x: w / 2, y: 2)
-                Capsule()
-                    .fill(inTune ? green : gold)
-                    .frame(width: 3, height: 14)
-                    .position(x: w * CGFloat(frac), y: 2)
-                    .animation(.easeOut(duration: 0.08), value: tuner.cents)
-            }
-        }
-        .frame(height: 14)
-    }
-
-    @ViewBuilder private var holdPanel: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("HOLD")
-                .font(Theme.ui(10, weight: .semibold)).tracking(2.5)
-                .foregroundStyle(Theme.muted)
-
-            if let target = tuner.targetSemitone {
-                let sw = Swara(semitone: target)
-                HStack(spacing: 8) {
-                    Image(systemName: "star.fill").font(.system(size: 11)).foregroundStyle(gold)
-                    Text("Target \(sw.roman)")
-                        .font(Theme.mono(15, weight: .medium)).foregroundStyle(Theme.ink)
-                    Text(sw.glyph).font(Theme.deva(16)).foregroundStyle(Theme.ink.opacity(0.85))
-                }
-                Text(tuner.onTarget
-                     ? String(format: "held %.1fs", tuner.holdSeconds)
-                     : "sing it and hold steady")
-                    .font(Theme.mono(13))
-                    .foregroundStyle(tuner.onTarget ? green : Theme.muted)
-                holdBar
-                // Tap gesture, not Button — this panel rebuilds at pitch rate.
-                Text("Clear target")
-                    .font(Theme.ui(11)).foregroundStyle(Theme.accent)
-                    .contentShape(Rectangle())
-                    .onTapGesture { tuner.setTarget(nil) }
-            } else {
-                Text("Tap a swara on the ladder to hold it.")
-                    .font(Theme.display(13, italic: true))
-                    .foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    /// Fills up as you hold; a 4-second hold reads as a full bar.
-    private var holdBar: some View {
-        GeometryReader { g in
-            let frac = min(tuner.holdSeconds / 4.0, 1)
-            ZStack(alignment: .leading) {
-                Capsule().fill(Theme.ink.opacity(0.08))
-                Capsule().fill(green)
-                    .frame(width: g.size.width * CGFloat(frac))
-            }
-        }
-        .frame(height: 6)
-        .animation(.easeOut(duration: 0.1), value: tuner.holdSeconds)
-    }
-
-    private var hint: some View {
-        Text("Wear headphones so the drone doesn't leak into the mic.")
-            .font(Theme.ui(11))
-            .foregroundStyle(Theme.muted.opacity(0.7))
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    // MARK: Helpers
-
-    private static let noteNames = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
-    static func noteName(_ midi: Int) -> String {
-        "\(noteNames[((midi % 12) + 12) % 12])\(midi / 12 - 1)"
-    }
-
-    /// Harmonium key name for a pitch class — the white (safed) / black (kali)
-    /// numbering singers actually use to name their scale.
-    private static let harmoniumKeys = [
-        "safed 1", "kali 1", "safed 2", "kali 2", "safed 3", "safed 4",
-        "kali 3", "safed 5", "kali 4", "safed 6", "kali 5", "safed 7",
-    ]
-    static func harmoniumKey(_ midi: Int) -> String {
-        harmoniumKeys[((midi % 12) + 12) % 12]
-    }
-
-    static func hz(_ midi: Int) -> Double {
-        440 * pow(2, (Double(midi) - 69) / 12)
-    }
-}
-
-// MARK: - Session summary card
-
-/// End-of-session report: the score up top, then a per-swara table — time sung,
-/// time in tune, best hold — with shaky (missed) swaras called out.
-private struct SummaryCard: View {
-    let summary: RiyazSummary
-    let green: Color
-    let onDone: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("SESSION REPORT")
-                .font(Theme.ui(10)).tracking(2.5).textCase(.uppercase)
-                .foregroundStyle(Theme.muted).padding(.bottom, 10)
-
-            HStack(alignment: .firstTextBaseline, spacing: 14) {
-                Text("\(summary.score)")
-                    .font(Theme.display(56, weight: .medium))
-                    .foregroundStyle(scoreColor)
+            HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("out of 100")
-                        .font(Theme.ui(11)).foregroundStyle(Theme.muted)
-                    Text(scoreLine)
-                        .font(Theme.display(13, italic: true))
+                    Text("\(tuner.saNoteName) · \(tuner.saHarmoniumKey)")
+                        .font(Theme.display(20, weight: .medium))
+                        .foregroundStyle(Theme.ink)
+                    Text(String(format: "Sa = %.1f Hz", tuner.saHz))
+                        .font(Theme.mono(11))
                         .foregroundStyle(Theme.muted)
                 }
+
                 Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(Self.time(summary.duration))
-                        .font(Theme.mono(13, weight: .medium)).foregroundStyle(Theme.ink)
-                    Text("sung \(Self.time(summary.voicedSeconds)) · in tune \(Self.time(summary.inTuneSeconds))")
-                        .font(Theme.mono(10)).foregroundStyle(Theme.muted)
-                }
-            }
-            .padding(.bottom, 18)
 
-            if summary.stats.isEmpty {
-                Text("No singing detected — start the drone, take a breath, and try again.")
-                    .font(Theme.display(14, italic: true))
-                    .foregroundStyle(Theme.muted)
-                    .padding(.vertical, 20)
-            } else {
-                statTable
-                if !summary.shaky.isEmpty {
-                    shakyLine.padding(.top, 14)
-                }
-            }
+                Stepper("", value: $tuner.tonicMidi, in: TunerEngine.saRange)
+                    .labelsHidden()
 
-            HStack {
-                Spacer()
-                Button("Done", action: onDone)
-                    .buttonStyle(FilledButtonStyle())
-                    .keyboardShortcut(.defaultAction)
-            }
-            .padding(.top, 22)
-        }
-        .padding(.init(top: 26, leading: 32, bottom: 24, trailing: 32))
-        .frame(width: 560)
-        .background(Theme.paper)
-        .overlay(alignment: .top) { PaperTopRule().frame(height: 3) }
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .shadow(color: .black.opacity(0.25), radius: 30, y: 12)
-    }
-
-    private var scoreColor: Color {
-        summary.score >= 70 ? green : (summary.score >= 40 ? Color(hex: 0xA9762A) : Theme.danger)
-    }
-
-    private var scoreLine: String {
-        switch summary.score {
-        case 85...: return "beautifully steady — the swaras sat true"
-        case 70..<85: return "solid riyaz — mostly in tune"
-        case 40..<70: return "getting there — keep leaning on the drone"
-        default: return "rough today — slow down, one swara at a time"
-        }
-    }
-
-    private var statTable: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("SWARA").frame(width: 90, alignment: .leading)
-                Text("SUNG").frame(width: 70, alignment: .trailing)
-                Text("IN TUNE").frame(width: 90, alignment: .trailing)
-                Text("BEST HOLD").frame(width: 90, alignment: .trailing)
-                Spacer()
-            }
-            .font(Theme.ui(9, weight: .semibold)).tracking(1.5)
-            .foregroundStyle(Theme.muted)
-            .padding(.bottom, 6)
-
-            ForEach(summary.stats.prefix(8)) { stat in
-                HStack {
-                    HStack(spacing: 6) {
-                        Text(stat.swara.roman)
-                            .font(Theme.mono(13, weight: .medium))
-                        Text(stat.swara.glyph)
-                            .font(Theme.deva(13))
-                        if stat.swara.octave != 0 {
-                            Text(stat.swara.octave < 0 ? "mandra" : "taar")
-                                .font(Theme.ui(9)).foregroundStyle(Theme.muted)
-                        }
+                Picker("Top string", selection: $tuner.topString) {
+                    ForEach(TunerEngine.DroneTopString.allCases) { s in
+                        Text(s.rawValue).tag(s)
                     }
-                    .foregroundStyle(stat.isShaky ? Theme.danger : Theme.ink)
-                    .frame(width: 90, alignment: .leading)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 96)
+            }
 
-                    Text(Self.time(stat.sungSeconds))
-                        .frame(width: 70, alignment: .trailing)
-                        .foregroundStyle(Theme.ink)
-                    Text("\(Int((stat.accuracy * 100).rounded()))%")
-                        .frame(width: 90, alignment: .trailing)
-                        .foregroundStyle(stat.isShaky ? Theme.danger : (stat.accuracy >= 0.7 ? green : Theme.ink))
-                    Text(Self.time(stat.bestHoldSeconds))
-                        .frame(width: 90, alignment: .trailing)
-                        .foregroundStyle(Theme.ink)
-                    Spacer()
-                }
-                .font(Theme.mono(12))
-                .padding(.vertical, 5)
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(Theme.ruleFaint.opacity(0.5)).frame(height: 0.5)
-                }
+            HStack(spacing: 10) {
+                Image(systemName: "speaker.wave.2")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.muted)
+                Slider(value: $tuner.droneVolume, in: 0...1)
+                    .disabled(!tuner.droneOn)
+                Text("\(Int(tuner.droneVolume * 100))%")
+                    .font(Theme.mono(11))
+                    .foregroundStyle(Theme.muted)
+                    .frame(width: 34, alignment: .trailing)
             }
         }
-    }
-
-    private var shakyLine: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 10))
-                .foregroundStyle(Theme.danger)
-            Text("Needs work: " + summary.shaky.map { $0.swara.roman }.joined(separator: ", "))
-                .font(Theme.ui(12, weight: .medium))
-                .foregroundStyle(Theme.danger)
-        }
-    }
-
-    static func time(_ s: Double) -> String {
-        if s < 60 { return String(format: "%.1fs", s) }
-        return "\(Int(s) / 60)m \(Int(s) % 60)s"
+        .padding(18)
+        .background(Theme.paper)
+        .overlay(Rectangle().strokeBorder(Theme.ruleFaint, lineWidth: 1))
     }
 }
 
-/// Komal swaras are drawn with an underline, matching the notation grid.
-private extension View {
-    @ViewBuilder func komalUnderline(_ on: Bool, color: Color) -> some View {
-        if on {
-            self.overlay(alignment: .bottom) {
-                Rectangle().fill(color).frame(height: 1).offset(y: 2)
+// MARK: - Isolated 20 Hz Pitch Visuals
+
+private struct LivePitchLineOverlay: View {
+    let live: TunerTelemetry
+    let height: CGFloat
+    let rowHeight: CGFloat
+
+    var body: some View {
+        if let midiFloat = live.midiFloat {
+            let clamped = min(12.5, max(-12.5, midiFloat))
+            let y = (12.0 - clamped) * rowHeight + rowHeight * 0.5
+            let color: Color = live.onTarget ? Color(hex: 0x2E7D4F) : Color(hex: 0xB8860B)
+
+            ZStack(alignment: .leading) {
+                Rectangle()
+                    .fill(color)
+                    .frame(height: 2.5)
+                Circle()
+                    .fill(color)
+                    .frame(width: 9, height: 9)
+                    .offset(x: 68)
             }
-        } else {
-            self
+            .position(x: 190, y: min(max(4, y), height - 4))
+            .animation(.linear(duration: 0.045), value: y)
         }
+    }
+}
+
+private struct LivePitchReadoutCard: View {
+    let live: TunerTelemetry
+    let targetSemitone: Int?
+
+    var body: some View {
+        let inTuneColor = Color(hex: 0x2E7D4F)
+        let activeColor: Color = live.onTarget ? inTuneColor : Theme.ink
+
+        VStack(alignment: .leading, spacing: 14) {
+            Text("LIVE PITCH")
+                .font(Theme.ui(10, weight: .medium))
+                .tracking(2.0)
+                .foregroundStyle(Theme.muted)
+
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                if let semi = live.nearestSemitone {
+                    let swara = Swara(semitone: semi)
+                    Text(swara.glyph)
+                        .font(Theme.devanagari(44, weight: .medium))
+                        .foregroundStyle(activeColor)
+                        .underline(swara.isKomal, color: activeColor)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(swara.roman)
+                            .font(Theme.display(22, weight: .medium))
+                            .foregroundStyle(activeColor)
+                        Text(centsDescription(live.cents))
+                            .font(Theme.ui(12, weight: .medium))
+                            .foregroundStyle(live.onTarget ? inTuneColor : Theme.muted)
+                    }
+                } else {
+                    Text("—")
+                        .font(Theme.display(44))
+                        .foregroundStyle(Theme.muted.opacity(0.5))
+                    Text("Sing a sustained note")
+                        .font(Theme.ui(13))
+                        .foregroundStyle(Theme.muted)
+                }
+
+                Spacer()
+
+                if let hz = live.pitchHz {
+                    Text(String(format: "%.1f Hz", hz))
+                        .font(Theme.mono(13))
+                        .foregroundStyle(Theme.muted)
+                }
+            }
+
+            // -50 to +50 cents meter
+            GeometryReader { geo in
+                let mid = geo.size.width * 0.5
+                let clamped = min(50, max(-50, live.cents))
+                let offset = CGFloat(clamped / 50.0) * mid
+                ZStack {
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(Theme.taalBg)
+                    // ±12¢ target band
+                    Rectangle()
+                        .fill(inTuneColor.opacity(0.18))
+                        .frame(width: geo.size.width * 0.24)
+                    Rectangle()
+                        .fill(Theme.ruleFaint)
+                        .frame(width: 1)
+                    if live.pitchHz != nil {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(live.onTarget ? inTuneColor : Theme.accent)
+                            .frame(width: 6, height: 14)
+                            .offset(x: offset)
+                            .animation(.linear(duration: 0.045), value: offset)
+                    }
+                }
+            }
+            .frame(height: 14)
+
+            // Target hold bar (when a target swara is selected)
+            if let target = targetSemitone {
+                let swara = Swara(semitone: target)
+                let progress = min(1.0, live.holdSeconds / TunerEngine.targetHoldGoal)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Hold target: \(swara.glyph) (\(swara.roman))")
+                            .font(Theme.ui(11, weight: .medium))
+                            .foregroundStyle(Theme.ink)
+                        Spacer()
+                        Text(String(format: "%.1f / %.0fs", live.holdSeconds, TunerEngine.targetHoldGoal))
+                            .font(Theme.mono(11))
+                            .foregroundStyle(live.onTarget ? inTuneColor : Theme.muted)
+                    }
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 3).fill(Theme.taalBg)
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(inTuneColor)
+                                .frame(width: geo.size.width * progress)
+                        }
+                    }
+                    .frame(height: 8)
+                }
+            }
+        }
+        .padding(18)
+        .background(Theme.paper)
+        .overlay(Rectangle().strokeBorder(Theme.ruleFaint, lineWidth: 1))
+    }
+
+    private func centsDescription(_ c: Double) -> String {
+        if abs(c) <= 3 { return "In tune" }
+        let rounded = Int(abs(c).rounded())
+        return c > 0 ? "+\(rounded)¢ sharp" : "-\(rounded)¢ flat"
+    }
+}
+
+// MARK: - Scrollable Riyaz Session Summary Card
+
+private struct RiyazSummaryCard: View {
+    let summary: RiyazSummary
+    let onStartNew: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("RIYAZ SUMMARY")
+                    .font(Theme.ui(10, weight: .medium))
+                    .tracking(2.0)
+                    .foregroundStyle(Theme.muted)
+                Spacer()
+                Text("\(summary.score)% in tune")
+                    .font(Theme.display(18, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+            }
+
+            Text(summary.feedback)
+                .font(Theme.display(14))
+                .foregroundStyle(Theme.ink)
+
+            HStack(spacing: 16) {
+                statPill(label: "Total", value: formatDuration(summary.totalSeconds))
+                statPill(label: "Voiced", value: formatDuration(summary.voicedSeconds))
+                statPill(label: "In tune", value: formatDuration(summary.inTuneSeconds))
+            }
+
+            if !summary.needsWork.isEmpty {
+                let names = summary.needsWork.map { "\($0.swara.glyph) (\($0.swara.roman))" }.joined(separator: ", ")
+                Text("Needs work: \(names)")
+                    .font(Theme.ui(11.5))
+                    .foregroundStyle(Theme.danger)
+            }
+
+            if !summary.stats.isEmpty {
+                ScrollView {
+                    VStack(spacing: 6) {
+                        ForEach(summary.stats) { st in
+                            HStack {
+                                Text("\(st.swara.glyph) \(st.swara.roman)")
+                                    .font(Theme.devanagari(13))
+                                    .frame(width: 72, alignment: .leading)
+                                Text(formatDuration(st.sungSeconds))
+                                    .font(Theme.mono(11))
+                                    .foregroundStyle(Theme.muted)
+                                    .frame(width: 54, alignment: .trailing)
+                                Text("\(Int((st.accuracy * 100).rounded()))%")
+                                    .font(Theme.mono(11))
+                                    .foregroundStyle(st.accuracy >= 0.7 ? Color(hex: 0x2E7D4F) : Theme.ink)
+                                    .frame(width: 44, alignment: .trailing)
+                                Spacer()
+                                Text(String(format: "best %.1fs", st.bestHold))
+                                    .font(Theme.ui(11))
+                                    .foregroundStyle(Theme.muted)
+                            }
+                        }
+                    }
+                }
+                .frame(maxHeight: 160)
+            }
+        }
+        .padding(18)
+        .background(Theme.paper)
+        .overlay(Rectangle().strokeBorder(Theme.ruleFaint, lineWidth: 1))
+    }
+
+    private func statPill(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label.uppercased())
+                .font(Theme.ui(9))
+                .tracking(1.4)
+                .foregroundStyle(Theme.muted)
+            Text(value)
+                .font(Theme.mono(12))
+                .foregroundStyle(Theme.ink)
+        }
+    }
+
+    private func formatDuration(_ sec: Double) -> String {
+        let s = Int(sec.rounded())
+        return s >= 60 ? "\(s / 60)m \(s % 60)s" : "\(s)s"
     }
 }

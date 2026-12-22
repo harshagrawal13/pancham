@@ -15,7 +15,7 @@ final class WorkspaceTests: XCTestCase {
         let account = Account(id: UUID(), email: "w@test.dev", isAdmin: false)
         let session = AuthSession(config: ServerConfig(authURL: URL(string: "http://127.0.0.1:9")!,
                                                        restURL: URL(string: "http://127.0.0.1:9")!), directory: base)
-        let ws = LibraryWorkspace(session: session, account: account)
+        let ws = LibraryWorkspace(session: session, account: account, base: base)
         let file = ws.library.root.appendingPathComponent("Song.pancham")
         try? CompositionStore.save(Composition(title: "Song"), to: file)
         ws.library.reload()
@@ -68,5 +68,17 @@ final class WorkspaceTests: XCTestCase {
         ws.composition.title = "defaced"
         try await Task.sleep(for: .milliseconds(800))
         XCTAssertEqual(CompositionStore.load(from: shared).title, "Shared")
+    }
+
+    func testSwitchingToAReadOnlyNotationStillSavesTheOneBeingLeft() async throws {
+        let (ws, file) = workspace()
+        await loaded(ws)
+        let shared = ws.global.root.appendingPathComponent("Shared.pancham")
+        try CompositionStore.save(Composition(title: "Shared"), to: shared)
+        ws.composition.title = "Typed just before switching"
+        ws.selectedURL = shared                                         // the selection changes before anything is flushed
+        XCTAssertTrue(ws.isReadOnly)
+        ws.loadSelected()
+        XCTAssertEqual(CompositionStore.load(from: file).title, "Typed just before switching")
     }
 }

@@ -1,82 +1,154 @@
 import Foundation
 
-/// What the UI asks of sync besides "keep going": a notation's history, restoring a version, bringing
-/// deleted notations back, and moving notations between the private and global libraries.
 extension SyncEngine {
-    /// The server's id for a file, if it has one yet.
-    func docID(for url: URL) -> UUID? {
-        guard let rel = storage.relative(url) else { return nil }
-        return state.entries.values.first { $0.path == rel && $0.rev > 0 }?.docID
-    }
+    // MARK: - Revision History & Restore
 
     func history(for url: URL) async throws -> [RevisionInfo] {
         await syncAndWait()
-        guard let id = docID(for: url) else { throw RemoteError.notFound }
+        guard let id = docID(for: url) else { return [] }
         return try await api.history(of: id)
     }
 
-    /// Make revision `rev` the notation's newest: a new revision with its content, so nothing is lost.
     func restore(_ url: URL, toRevision rev: Int) async throws {
-        guard let rel = storage.relative(url), let docID = docID(for: url) ?? state.entries.values.first(where: { $0.path == rel })?.docID
-        else { throw RemoteError.notFound }
-        let content = try await api.content(of: docID, rev: rev)
-        await syncAndWait()                       // push edits first, so they stay in the history
-        await beginExclusive(); defer { endExclusive() }       // no sync pass between here and the end
+        await syncAndWait()
+        await beginExclusive()
+        defer { endExclusive() }
+
+        guard acquireLock() else {
+            throw RemoteError.server(status: 0, message: "Another copy of Pancham is syncing this account.")
+        }
+
         flushEdits?()
         guard let rel = storage.relative(url),
-              let (key, e) = state.entries.first(where: { $0.value.path == rel }), e.rev > 0 else { throw RemoteError.notFound }
-        let (name, folder) = Self.nameAndFolder(of: e.path)
-        let before = (try? Data(contentsOf: url)).map(Self.hash)
-        let saved = try await api.save(id: e.docID, base: e.rev, name: name, folder: folder, content: content,
-                                       scope: e.scope, note: "restored from revision \(rev)")
-        // Typing during that round trip is on disk now; keep it as a copy rather than replace it unseen.
-        flushEdits?()
-        if let before, let now = (try? Data(contentsOf: url)).map(Self.hash), now != before, let cur = state.entries[key] {
-            keepAsConflictedCopy(cur)
+              let (key, e) = state.entries.first(where: { $0.value.path == rel }) else {
+            throw RemoteError.notFound
         }
-        try content.write(to: url, options: .atomic)
-        state.entries[key]?.markSynced(rev: saved.rev, hash: Self.hash(content))
-        state.entries[key]?.syncedStamp = AccountStorage.stamp(url)
+        guard canEdit(e.scope) else {
+            throw RemoteError.forbidden("You don't have permission to restore this notation.")
+        }
+
+        let targetContent = try await api.content(of: e.docID, rev: rev)
+        let meta = AccountStorage.split(relative: e.path)
+        let name = meta?.name ?? e.syncedName ?? "Untitled"
+        let folder = meta?.folder ?? e.syncedFolder ?? ""
+
+        let res = try await api.save(
+            id: e.docID,
+            base: e.rev,
+            name: name,
+            folder: folder,
+            content: targetContent,
+            deleted: false,
+            scope: e.scope,
+            note: "restored from revision \(rev)"
+        )
+
+        // Verify the entry still points to the same path before writing.
+        let currentURL = storage.url(forRelative: state.entries[key]?.path ?? e.path)
+        try storage.write(targetContent, to: currentURL)
+        let hash = await Task.detached(priority: .userInitiated) {
+            AccountStorage.canonicalHash(targetContent)
+        }.value
+
+        var updated = state.entries[key] ?? e
+        updated.rev = res.rev
+        updated.syncedHash = hash
+        updated.syncedName = name
+        updated.syncedFolder = folder
+        updated.syncedStamp = AccountStorage.stamp(currentURL)
+        updated.inflightHashes = nil
+        updated.failedKey = nil
+        updated.failedMessage = nil
+        state.entries[key] = updated
         persist()
-        announce([url])
+        notifyFileChanges([currentURL])
     }
 
+    // MARK: - Recently Deleted & Undelete
+
     func deletedNotations() async throws -> [RemoteDoc] {
-        try await api.deletedDocs(includeGlobal: isAdmin)
+        let scope: SyncScope? = isAdmin ? nil : .private
+        return try await api.deletedDocs(scope: scope)
     }
 
     func undelete(_ doc: RemoteDoc) async throws {
-        await beginExclusive()
-        defer { endExclusive() }
-        try await api.save(id: doc.id, base: doc.rev, name: doc.name, folder: doc.folder, deleted: false,
-                           scope: doc.scope, note: "restored after delete")
-        endExclusive()
+        guard canEdit(doc.scope) else {
+            throw RemoteError.forbidden("You don't have permission to restore this notation.")
+        }
+
+        // Perform the server undelete under exclusive lock, then release before running syncAndWait().
+        do {
+            await beginExclusive()
+            defer { endExclusive() }
+            _ = try await api.save(
+                id: doc.id,
+                base: doc.rev,
+                name: doc.name,
+                folder: doc.folder,
+                content: nil,
+                deleted: false,
+                scope: doc.scope,
+                note: "Restored from Recently deleted"
+            )
+        }
+
         await syncAndWait()
     }
 
-    /// Copy a global notation into your own library. Returns the new file.
+    // MARK: - Fork / Publish Across Libraries
+
+    /// Copies a global notation into the user's private library, recording `forkedFrom`.
     @discardableResult
-    func addToLibrary(_ url: URL) throws -> URL {
-        guard let rel = storage.relative(url), let e = state.entries.values.first(where: { $0.path == rel }),
-              e.scope == .global else { throw RemoteError.notFound }
-        let data = try Data(contentsOf: url)
-        let (name, folder) = Self.nameAndFolder(of: e.path)
-        let target = uniqueURL(in: storage.directory(storage.libraryRoot, folder: folder), base: name)
-        try storage.write(data, to: target)
-        register(newFile: target, scope: .private, forkedFrom: e.docID, note: "added from the global library")
-        return target
+    func addToLibrary(_ globalURL: URL) throws -> URL {
+        flushEdits?()
+        let data = try Data(contentsOf: globalURL)
+        let sourceID = docID(for: globalURL)
+        let baseName = globalURL.deletingPathExtension().lastPathComponent
+        let claimed = Set(state.entries.values.map { $0.path.lowercased() })
+        let destURL = storage.uniqueURL(in: storage.libraryRoot, base: sanitizeFileName(baseName), claimedLowercased: claimed)
+        try storage.write(data, to: destURL)
+
+        if let rel = storage.relative(destURL) {
+            let newID = UUID()
+            state.entries[newID.uuidString] = SyncEntry(
+                docID: newID,
+                scope: .private,
+                path: rel,
+                rev: 0,
+                forkedFrom: sourceID
+            )
+            persist()
+            kick(after: .milliseconds(300))
+        }
+        return destURL
     }
 
-    /// Admins: copy one of your notations into the global library. Returns the new file.
+    /// Publishes a copy of a private notation to the global library (admins only).
     @discardableResult
-    func publish(_ url: URL) throws -> URL {
-        guard isAdmin, let rel = storage.relative(url), let e = state.entries.values.first(where: { $0.path == rel }),
-              e.scope == .private else { throw RemoteError.forbidden("Only admins publish to the global library.") }
-        let data = try Data(contentsOf: url)
-        let (name, folder) = Self.nameAndFolder(of: e.path)
-        let target = uniqueURL(in: storage.directory(storage.globalRoot, folder: folder), base: name)
-        try storage.write(data, to: target)
-        register(newFile: target, scope: .global, forkedFrom: nil, note: "published from a private notation")
-        return target
+    func publish(_ privateURL: URL) throws -> URL {
+        guard isAdmin else {
+            throw RemoteError.forbidden("Only admins publish to the global library.")
+        }
+        flushEdits?()
+        let data = try Data(contentsOf: privateURL)
+        let sourceID = docID(for: privateURL)
+        let baseName = privateURL.deletingPathExtension().lastPathComponent
+        let claimed = Set(state.entries.values.map { $0.path.lowercased() })
+        let destURL = storage.uniqueURL(in: storage.globalRoot, base: sanitizeFileName(baseName), claimedLowercased: claimed)
+        try storage.write(data, to: destURL)
+
+        if let rel = storage.relative(destURL) {
+            let newID = UUID()
+            state.entries[newID.uuidString] = SyncEntry(
+                docID: newID,
+                scope: .global,
+                path: rel,
+                rev: 0,
+                forkedFrom: sourceID
+            )
+            persist()
+            kick(after: .milliseconds(300))
+        }
+        return destURL
     }
 }
