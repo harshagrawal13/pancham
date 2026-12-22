@@ -286,7 +286,7 @@ final class SyncEngine {
                 // Only unsynced edits travel with the delete: sending an unchanged old copy would bury a
                 // newer version saved on another Mac.
                 if let data = try? Data(contentsOf: storage.url(forRelative: e.path)),
-                   AccountStorage.canonicalHash(data) != e.syncedHash {
+                   !e.isSynced(data, hash: AccountStorage.canonicalHash(data)) {
                     stashedForDelete[e.docID] = data
                 }
             }
@@ -456,7 +456,8 @@ final class SyncEngine {
         e = current
 
         // If bytes and metadata match what's already synced, record the stamp so future 30s passes skip I/O.
-        if e.rev > 0, !metaChanged, hash == e.syncedHash {
+        if !metaChanged, e.isSynced(data, hash: hash) {
+            state.entries[key]?.syncedHash = hash
             state.entries[key]?.syncedStamp = stamp
             return
         }
@@ -750,7 +751,7 @@ final class SyncEngine {
         if let stamp = AccountStorage.stamp(url), e.rev > 0, stamp == e.syncedStamp { return nil }
         guard let data = try? Data(contentsOf: url) else { return nil }
         let hash = AccountStorage.canonicalHash(data)
-        return e.rev > 0 && hash == e.syncedHash ? nil : hash
+        return e.isSynced(data, hash: hash) ? nil : hash
     }
 
     private func keepAsConflictedCopy(

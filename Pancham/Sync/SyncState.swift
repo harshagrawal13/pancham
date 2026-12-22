@@ -208,7 +208,11 @@ struct AccountStorage: Sendable {
         } else {
             normalized = data
         }
-        return SHA256.hash(data: normalized).map { String(format: "%02x", $0) }.joined()
+        return hexDigest(normalized)
+    }
+
+    static func hexDigest(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 }
 
@@ -230,6 +234,12 @@ struct SyncEntry: Codable, Equatable, Sendable {
     /// Hashes of the last few pushes whose answers never arrived, so that finding one of them on the
     /// server is recognised as our own work and not a conflict.
     var inflightHashes: [String]?
+
+    /// Whether `data`, whose canonical hash is `hash`, is what was last synced. Earlier versions recorded the
+    /// hash of the file's bytes instead, so a cache they left behind is recognised by that.
+    func isSynced(_ data: Data, hash: String) -> Bool {
+        rev > 0 && (hash == syncedHash || AccountStorage.hexDigest(data) == syncedHash)
+    }
 }
 
 struct PendingDelete: Codable, Equatable, Sendable {

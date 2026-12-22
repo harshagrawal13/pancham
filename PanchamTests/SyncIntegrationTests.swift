@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 
 /// The app's sync layer against a real backend: Postgres + PostgREST built from db/migrations and
@@ -504,6 +505,35 @@ final class SyncIntegrationTests: XCTestCase {
         let revs = try await a.api.feed(after: 0).filter { $0.name == "One" }.map(\.rev)
         XCTAssertEqual(revs, [2])
         again.stop()
+    }
+
+    /// Earlier versions recorded the hash of the file's bytes, not of its content.
+    func testACacheFromAnEarlierVersionIsNotMistakenForLocalEdits() async throws {
+        let a = try await device("me@test.dev"), b = try await device("me@test.dev")
+        for name in ["Untouched", "Edited"] { try write("v1", to: a.library("\(name).pancham")) }
+        await a.engine.syncAndWait()
+        a.engine.stop()
+
+        var state = SyncState.load(from: a.storage.stateFile)
+        for (key, entry) in state.entries {
+            let bytes = try Data(contentsOf: a.storage.url(forRelative: entry.path))
+            state.entries[key]?.syncedHash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+            state.entries[key]?.syncedStamp = "1-1"
+        }
+        state.save(to: a.storage.stateFile)
+        try write("edited on A", to: a.library("Edited.pancham"))        // a genuine edit is still one
+
+        await b.engine.syncAndWait()
+        for name in ["Untouched", "Edited"] { try write("v2 from B", to: b.library("\(name).pancham")) }
+        await b.engine.syncAndWait()
+
+        let upgraded = SyncEngine(session: a.session, storage: a.storage)
+        await upgraded.syncAndWait()
+        let files = try FileManager.default.contentsOfDirectory(atPath: a.storage.libraryRoot.path)
+        XCTAssertFalse(files.contains { $0.hasPrefix("Untouched (") }, "\(files)")
+        XCTAssertEqual(files.filter { $0.hasPrefix("Edited (conflicted copy") }.count, 1)
+        XCTAssertEqual(try title(of: Data(contentsOf: a.library("Untouched.pancham"))), "v2 from B")
+        upgraded.stop()
     }
 
     func testACacheLastUsedWithAnotherServerStartsOverWithoutDuplicating() async throws {
