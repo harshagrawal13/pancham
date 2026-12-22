@@ -85,7 +85,6 @@ struct NowPlayingView: View {
     @State private var showSettings = false
 
     private let gutterWidth: CGFloat = 52
-    private static let bpmPresets: [Double] = [60, 80, 100, 120, 140, 160, 180, 200]
     private static let noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
     var body: some View {
@@ -106,6 +105,7 @@ struct NowPlayingView: View {
                 }
 
                 stickyTaalHeader
+                    .fixedSize(horizontal: false, vertical: true)      // or it takes half the screen from the notation
                     .padding(.horizontal, 44)
                     .padding(.top, 18)
 
@@ -119,9 +119,7 @@ struct NowPlayingView: View {
                                     gutterWidth: gutterWidth,
                                     playback: playback,
                                     onSeekCell: { ci in
-                                        if playback.isPaused {
-                                            playback.seek(stepIndex: line.stepIndex, cell: ci)
-                                        }
+                                        playback.seek(stepIndex: line.stepIndex, cell: ci)
                                     }
                                 )
                                 .id(line.stepIndex)
@@ -193,8 +191,7 @@ struct NowPlayingView: View {
                     if !composition.raga.isEmpty {
                         Text(composition.raga)
                     }
-                    Text("· \(composition.taal.name)")
-                    Text("· ♩ = \(Int(playback.effectiveBPM))")
+                    Text(composition.raga.isEmpty ? composition.taal.name : "· \(composition.taal.name)")
                 }
                 .font(Theme.ui(11))
                 .foregroundStyle(Theme.muted)
@@ -204,6 +201,8 @@ struct NowPlayingView: View {
 
             // Transport controls
             HStack(spacing: 8) {
+                tempoControl
+
                 Button {
                     playback.togglePause(composition: composition)
                 } label: {
@@ -236,7 +235,7 @@ struct NowPlayingView: View {
                 Button {
                     showSettings.toggle()
                 } label: {
-                    Label("Settings", systemImage: "slider.horizontal.3")
+                    Label("Sound", systemImage: "slider.horizontal.3")
                         .font(Theme.ui(12))
                         .foregroundStyle(Theme.ink)
                         .padding(.horizontal, 10)
@@ -265,6 +264,41 @@ struct NowPlayingView: View {
         .padding(.horizontal, 28)
         .padding(.vertical, 14)
         .background(Theme.paper)
+    }
+
+    /// − and + move the tempo by 5; the number goes back to the notation's own tempo.
+    private var tempoControl: some View {
+        HStack(spacing: 2) {
+            tempoStep("minus", by: -5, help: "Slower")
+            Button {
+                playback.tempoOverride = nil
+            } label: {
+                Text("\(Int(playback.effectiveBPM)) BPM")
+                    .font(Theme.mono(12))
+                    .foregroundStyle(playback.tempoOverride == nil ? Theme.ink : Theme.accent)
+                    .frame(width: 62)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .allowsHitTesting(playback.tempoOverride != nil)
+            .help(playback.tempoOverride == nil ? "Tempo" : "Back to the written tempo")
+            tempoStep("plus", by: 5, help: "Faster")
+        }
+        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.ruleFaint, lineWidth: 1))
+    }
+
+    private func tempoStep(_ symbol: String, by delta: Double, help: String) -> some View {
+        Button {
+            playback.tempoOverride = min(PlaybackEngine.maxBPM, max(PlaybackEngine.minBPM, playback.effectiveBPM + delta))
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 26, height: 27)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
     }
 
     private var stickyTaalHeader: some View {
@@ -326,7 +360,7 @@ struct NowPlayingView: View {
 
     private var settingsPopover: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("PLAYBACK SETTINGS")
+            Text("SOUND")
                 .font(Theme.ui(10, weight: .medium))
                 .tracking(2.0)
                 .foregroundStyle(Theme.muted)
@@ -359,53 +393,6 @@ struct NowPlayingView: View {
                 .frame(width: 100)
             }
 
-            // Tempo
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("Tempo").font(Theme.ui(12)).foregroundStyle(Theme.ink)
-                    Spacer()
-                    Button("-5") {
-                        playback.tempoOverride = max(PlaybackEngine.minBPM, playback.effectiveBPM - 5)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-
-                    Text("\(Int(playback.effectiveBPM)) BPM")
-                        .font(Theme.mono(12))
-                        .frame(width: 64)
-
-                    Button("+5") {
-                        playback.tempoOverride = min(PlaybackEngine.maxBPM, playback.effectiveBPM + 5)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-
-                HStack(spacing: 4) {
-                    ForEach(Self.bpmPresets, id: \.self) { preset in
-                        Button("\(Int(preset))") {
-                            playback.tempoOverride = preset
-                        }
-                        .buttonStyle(.plain)
-                        .font(Theme.ui(10))
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background(Int(playback.effectiveBPM) == Int(preset) ? Theme.accent : Theme.taalBg)
-                        .foregroundStyle(Int(playback.effectiveBPM) == Int(preset) ? Theme.paper : Theme.ink)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
-                    }
-                }
-
-                if playback.tempoOverride != nil {
-                    Button("Reset to score tempo") {
-                        playback.tempoOverride = nil
-                    }
-                    .buttonStyle(.plain)
-                    .font(Theme.ui(10.5))
-                    .foregroundStyle(Theme.accent)
-                }
-            }
-
             Divider()
 
             // Melody volume
@@ -414,15 +401,15 @@ struct NowPlayingView: View {
                 Slider(value: $playback.instrumentVolume, in: 0...1)
             }
 
-            // Tanpura drone toggle + volume
-            Toggle("Tanpura drone", isOn: $playback.droneEnabled)
-                .font(Theme.ui(12))
-
-            if playback.droneEnabled {
-                HStack {
-                    Text("Drone").font(Theme.ui(12)).frame(width: 56, alignment: .leading)
-                    Slider(value: $playback.droneVolume, in: 0...1)
-                }
+            // Tanpura on/off and its volume
+            HStack {
+                Text("Tanpura").font(Theme.ui(12)).frame(width: 56, alignment: .leading)
+                Slider(value: $playback.droneVolume, in: 0...1)
+                    .disabled(!playback.droneEnabled)
+                Toggle("Tanpura", isOn: $playback.droneEnabled)
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .labelsHidden()
             }
 
             // Beat: tabla theka or click, and its volume

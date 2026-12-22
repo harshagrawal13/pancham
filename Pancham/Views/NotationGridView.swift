@@ -156,7 +156,7 @@ private struct LineRowView: View {
             .overlay(alignment: .bottom) { Rectangle().fill(Theme.ink).frame(height: 1) }
         }
         .contextMenu {
-            if !isReadOnly && canDeleteLine {
+            if !isRenderMode && !isReadOnly && canDeleteLine {
                 Button("Remove row", role: .destructive) {
                     focus.endEditing(composition: composition)
                     composition.removeLine(id: line.id, fromSection: sectionID)

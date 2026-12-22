@@ -15,16 +15,9 @@ struct MetaHeaderView: View {
     let isRenderMode: Bool
     let isReadOnly: Bool
 
-    private static let folioDateString: String = {
-        let f = DateFormatter()
-        f.dateStyle = .medium
-        f.timeStyle = .none
-        return f.string(from: Date())
-    }()
-
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            // Eyebrow bar: form + raga + folio
+            // Eyebrow: form
             HStack(spacing: 6) {
                 if isRenderMode || isReadOnly {
                     Text(composition.form.displayName.uppercased())
@@ -56,22 +49,9 @@ struct MetaHeaderView: View {
                         }
                     }
                     .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
                     .fixedSize()
                 }
-
-                if !composition.raga.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text("· \(composition.raga)")
-                        .font(Theme.ui(10))
-                        .tracking(1.6)
-                        .foregroundStyle(Theme.muted)
-                }
-
-                Spacer()
-
-                Text("Folio 01 · \(Self.folioDateString)")
-                    .font(Theme.ui(10))
-                    .tracking(1.4)
-                    .foregroundStyle(Theme.muted)
             }
 
             // Title (no empty placeholder leakage in render mode, no duplicate line)
@@ -89,20 +69,22 @@ struct MetaHeaderView: View {
                 }
             }
 
-            // 4-column baseline-aligned metadata bar
+            // Baseline-aligned metadata bar; reading shows only what has been filled in
             VStack(spacing: 0) {
                 Rectangle().fill(Theme.ink).frame(height: 1)
                 HStack(alignment: .metaPrimary, spacing: 20) {
-                    metaColumn(label: "Rāga") {
-                        if isRenderMode || isReadOnly {
-                            Text(composition.raga.isEmpty ? "—" : composition.raga)
-                                .font(Theme.display(16))
-                                .foregroundStyle(Theme.ink)
-                        } else {
-                            TextField("e.g. Yaman", text: $composition.raga)
-                                .textFieldStyle(.plain)
-                                .font(Theme.display(16))
-                                .foregroundStyle(Theme.ink)
+                    if shows(composition.raga) {
+                        metaColumn(label: "Rāga") {
+                            if isRenderMode || isReadOnly {
+                                Text(composition.raga)
+                                    .font(Theme.display(16))
+                                    .foregroundStyle(Theme.ink)
+                            } else {
+                                TextField("e.g. Yaman", text: $composition.raga)
+                                    .textFieldStyle(.plain)
+                                    .font(Theme.display(16))
+                                    .foregroundStyle(Theme.ink)
+                            }
                         }
                     }
 
@@ -127,40 +109,44 @@ struct MetaHeaderView: View {
                         }
                     }
 
-                    metaColumn(label: "Laya") {
-                        if isRenderMode || isReadOnly {
-                            Text(composition.laya.isEmpty ? "—" : composition.laya)
-                                .font(Theme.display(16))
-                                .foregroundStyle(Theme.ink)
-                        } else {
-                            TextField("e.g. Madhya", text: $composition.laya)
-                                .textFieldStyle(.plain)
-                                .font(Theme.display(16))
-                                .foregroundStyle(Theme.ink)
-                        }
-                    }
-
-                    metaColumn(label: "Lay", secondary: "BPM") {
-                        HStack(spacing: 4) {
-                            Text("♩ =")
-                                .font(Theme.display(15))
-                                .foregroundStyle(Theme.muted)
+                    if shows(composition.laya) {
+                        metaColumn(label: "Laya") {
                             if isRenderMode || isReadOnly {
-                                Text(composition.bpm.isEmpty ? "—" : composition.bpm)
+                                Text(composition.laya)
                                     .font(Theme.display(16))
                                     .foregroundStyle(Theme.ink)
                             } else {
-                                TextField("120", text: Binding(
-                                    get: { composition.bpm },
-                                    set: { newVal in
-                                        let filtered = newVal.filter { $0.isNumber }
-                                        composition.bpm = String(filtered.prefix(3))
-                                    }
-                                ))
-                                .textFieldStyle(.plain)
-                                .font(Theme.display(16))
-                                .foregroundStyle(Theme.ink)
-                                .frame(width: 48)
+                                TextField("e.g. Madhya", text: $composition.laya)
+                                    .textFieldStyle(.plain)
+                                    .font(Theme.display(16))
+                                    .foregroundStyle(Theme.ink)
+                            }
+                        }
+                    }
+
+                    if shows(composition.bpm) {
+                        metaColumn(label: "Tempo", secondary: "BPM") {
+                            HStack(spacing: 4) {
+                                Text("♩ =")
+                                    .font(Theme.display(15))
+                                    .foregroundStyle(Theme.muted)
+                                if isRenderMode || isReadOnly {
+                                    Text(composition.bpm)
+                                        .font(Theme.display(16))
+                                        .foregroundStyle(Theme.ink)
+                                } else {
+                                    TextField("120", text: Binding(
+                                        get: { composition.bpm },
+                                        set: { newVal in
+                                            let filtered = newVal.filter { $0.isNumber }
+                                            composition.bpm = String(filtered.prefix(3))
+                                        }
+                                    ))
+                                    .textFieldStyle(.plain)
+                                    .font(Theme.display(16))
+                                    .foregroundStyle(Theme.ink)
+                                    .frame(width: 48)
+                                }
                             }
                         }
                     }
@@ -169,6 +155,10 @@ struct MetaHeaderView: View {
                 Rectangle().fill(Theme.ruleFaint).frame(height: 1)
             }
         }
+    }
+
+    private func shows(_ value: String) -> Bool {
+        !(isRenderMode || isReadOnly) || !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private func metaColumn<Content: View>(
