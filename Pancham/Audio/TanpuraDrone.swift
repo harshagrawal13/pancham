@@ -40,10 +40,11 @@ final class TanpuraDrone {
     }
 
     /// Starts the drone if it isn't already playing. The engine must be running.
-    func start() {
-        guard connected, !player.isPlaying else { return }
+    /// False when the Mac runs no audio on the output.
+    func start() -> Bool {
+        guard connected, !player.isPlaying else { return true }
         playingLoop = nil
-        play()
+        return play()
     }
 
     func stop() {
@@ -51,14 +52,18 @@ final class TanpuraDrone {
         if player.isPlaying { player.stop() }
     }
 
-    private func play() {
-        guard let loop = loop() else { return }
+    @discardableResult
+    private func play() -> Bool {
+        guard let loop = loop() else { return true }
         speed.rate = Float(tuning.rate)
         if playingLoop != tuning.loopName {
             player.scheduleBuffer(loop, at: nil, options: [.loops, .interrupts], completionHandler: nil)
             playingLoop = tuning.loopName
         }
-        if !player.isPlaying { player.play() }
+        guard !player.isPlaying else { return true }
+        if PanchamStartPlayer(player) { return true }
+        playingLoop = nil
+        return false
     }
 
     private func loop() -> AVAudioPCMBuffer? {

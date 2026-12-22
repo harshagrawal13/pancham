@@ -314,7 +314,11 @@ final class TunerEngine {
         droneFadeTask?.cancel()
         isFadingOut = false
 
-        drone.start()
+        guard drone.start() else {
+            audioError = "Your Mac isn't playing any sound just now. Check the sound output, then turn the drone off and on."
+            return
+        }
+        audioError = nil
 
         // Smooth 0.8s fade-in that tracks live `droneVolume` changes.
         droneFadeTask = Task { @MainActor [weak self] in

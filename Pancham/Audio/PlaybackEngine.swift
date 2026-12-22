@@ -115,6 +115,7 @@ final class PlaybackEngine {
         }
     }
 
+    static let noAudioMessage = "Your Mac isn't playing any sound just now. Check the sound output, then press Play again."
     static let defaultBPM: Double = 120
     nonisolated static let minBPM: Double = 20
     nonisolated static let maxBPM: Double = 300
@@ -318,7 +319,7 @@ final class PlaybackEngine {
     private func startDroneIfNeeded() {
         guard droneEnabled, engine.isRunning else { return }
         drone.connect(in: engine, to: droneMix)
-        drone.start()
+        if !drone.start() { audioError = Self.noAudioMessage }
     }
 
     private func ensureEngineRunning() -> Bool {
@@ -339,12 +340,14 @@ final class PlaybackEngine {
             loadTabla()
         }
         if !metronomePlayer.isPlaying {
-            metronomePlayer.play()
-        }
-        if droneEnabled {
-            startDroneIfNeeded()
+            guard PanchamStartPlayer(metronomePlayer) else {
+                engine.stop()
+                audioError = Self.noAudioMessage
+                return false
+            }
         }
         audioError = nil
+        startDroneIfNeeded()
         return true
     }
 
@@ -403,14 +406,25 @@ final class PlaybackEngine {
         samplerLoaded = false
         guard isPlaying, !isPaused else { return }
         if countdown != nil {               // the countdown starts the music itself
-            _ = ensureEngineRunning()
+            if !ensureEngineRunning() { stop() }
             return
         }
         let resumeAt = currentPlaybackOffset()
         cancelScheduler()
         if ensureEngineRunning() {
             startScheduler(from: resumeAt)
+        } else {
+            holdPaused(at: resumeAt)
         }
+    }
+
+    /// The audio stopped under the music: keep its place, so that Resume can carry on.
+    private func holdPaused(at offset: Double) {
+        silenceAllNotes()
+        drone.stop()
+        pausedOffset = offset
+        isPlaying = false
+        isPaused = true
     }
 
     // MARK: - Transport Controls
@@ -500,7 +514,10 @@ final class PlaybackEngine {
         countdown = nil
         cancelScheduler()
         silenceAllNotes()
-        guard ensureEngineRunning() else { return }
+        guard ensureEngineRunning() else {
+            holdPaused(at: targetTime)
+            return
+        }
         pausedOffset = targetTime
         isPaused = false
         isPlaying = true
