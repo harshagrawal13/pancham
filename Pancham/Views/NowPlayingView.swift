@@ -119,7 +119,7 @@ struct NowPlayingView: View {
                                     gutterWidth: gutterWidth,
                                     playback: playback,
                                     onSeekCell: { ci in
-                                        playback.seek(stepIndex: line.stepIndex, cell: ci)
+                                        playback.seek(composition, stepIndex: line.stepIndex, cell: ci)
                                     }
                                 )
                                 .id(line.stepIndex)

@@ -481,15 +481,21 @@ final class PlaybackEngine {
         play(composition, withCountdown: true)
     }
 
-    func seek(stepIndex: Int, cell: Int) {
+    /// Plays on from a cell, also when the notation has already played to its end.
+    func seek(_ composition: Composition, stepIndex: Int, cell: Int) {
+        if activeComposition == nil {
+            activeComposition = composition
+            scoreBPM = Self.parseBPM(composition.bpm) ?? Self.defaultBPM
+        }
         guard let comp = activeComposition else { return }
+        let now = isPlaying && countdown == nil ? currentPlaybackOffset() : pausedOffset
         compiled = Self.compile(
             composition: comp,
             bpm: effectiveBPM,
             tonic: tonicMidi,
             beat: beat
         )
-        guard let targetTime = compiled.timeFor(stepIndex: stepIndex, cell: cell) else { return }
+        guard let targetTime = compiled.timeFor(stepIndex: stepIndex, cell: cell, now: now) else { return }
         countdownTask?.cancel()
         countdownTask = nil
         countdown = nil
@@ -752,10 +758,18 @@ final class PlaybackEngine {
         var events: [ScheduledEvent] = []
         var spans: [NoteSpan] = []
         var totalDuration: Double = 0
-        var cellStartTimes: [String: Double] = [:]
+        /// When each cell starts, once for every time its step is played.
+        var cellStartTimes: [String: [Double]] = [:]
 
-        func timeFor(stepIndex: Int, cell: Int) -> Double? {
-            cellStartTimes["\(stepIndex):\(cell)"]
+        /// Stays in the repeat being played at `now`; any other step starts from its first time through.
+        func timeFor(stepIndex: Int, cell: Int, now: Double) -> Double? {
+            guard let starts = cellStartTimes["\(stepIndex):\(cell)"], let first = starts.first else { return nil }
+            let passes = cellStartTimes["\(stepIndex):0"] ?? []
+            guard let last = passes.last, let pass = passes.lastIndex(where: { $0 <= now }), starts.indices.contains(pass) else {
+                return first
+            }
+            let passLength = passes.count > 1 ? passes[1] - passes[0] : totalDuration
+            return now < last + passLength ? starts[pass] : first
         }
     }
 
@@ -778,7 +792,7 @@ final class PlaybackEngine {
 
         var notes: [(pitch: UInt8, start: Double, dur: Double)] = []
         var events: [ScheduledEvent] = []
-        var cellStartTimes: [String: Double] = [:]
+        var cellStartTimes: [String: [Double]] = [:]
         var cursorTime: Double = 0
         var lastNoteIndex: Int? = nil
         var matra = 0
@@ -792,10 +806,7 @@ final class PlaybackEngine {
 
             for ci in 0..<cellCount {
                 let cellStart = cursorTime
-                let key = "\(unit.stepIndex):\(ci)"
-                if cellStartTimes[key] == nil {
-                    cellStartTimes[key] = cellStart
-                }
+                cellStartTimes["\(unit.stepIndex):\(ci)", default: []].append(cellStart)
 
                 events.append(ScheduledEvent(
                     time: cellStart,
