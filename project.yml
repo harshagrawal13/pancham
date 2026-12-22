@@ -57,6 +57,7 @@ targets:
       - path: Pancham/Document/Composition.swift
       - path: Pancham/Document/Taal.swift
       - path: Pancham/Audio/TablaTheka.swift
+      - path: Pancham/Audio/TanpuraTuning.swift
       - path: Pancham/DSL/SwaraParser.swift
     settings:
       base:
@@ -88,8 +89,18 @@ targets:
         buildPhase: resources
       - path: Pancham/Resources/Sounds/tabla.sf2
         buildPhase: resources
-      # Bundled tanpura pluck (CC0 — see tanpura-LICENSE.txt) for the riyaz drone.
-      - path: Pancham/Resources/Sounds/tanpura.wav
+      # Seamless tanpura loops, by first string and Sa (CC0 — see tanpura-LICENSE.txt).
+      - path: Pancham/Resources/Sounds/tanpura-pa-49.m4a
+        buildPhase: resources
+      - path: Pancham/Resources/Sounds/tanpura-ma-49.m4a
+        buildPhase: resources
+      - path: Pancham/Resources/Sounds/tanpura-ni-49.m4a
+        buildPhase: resources
+      - path: Pancham/Resources/Sounds/tanpura-pa-55.m4a
+        buildPhase: resources
+      - path: Pancham/Resources/Sounds/tanpura-ma-55.m4a
+        buildPhase: resources
+      - path: Pancham/Resources/Sounds/tanpura-ni-55.m4a
         buildPhase: resources
     resources:
       - Pancham/Assets.xcassets

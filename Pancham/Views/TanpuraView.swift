@@ -232,13 +232,13 @@ struct TanpuraView: View {
                     .labelsHidden()
 
                 Picker("Top string", selection: $tuner.topString) {
-                    ForEach(TunerEngine.DroneTopString.allCases) { s in
+                    ForEach(TanpuraTuning.FirstString.allCases) { s in
                         Text(s.rawValue).tag(s)
                     }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 96)
+                .frame(width: 132)
             }
 
             HStack(spacing: 10) {
