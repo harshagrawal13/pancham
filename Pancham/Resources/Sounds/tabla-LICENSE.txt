@@ -1,8 +1,8 @@
 tabla.sf2
 =========
 
-Instrument : Tabla, seven takes: three open Ge, one Na and three Tin
-             (named "tas" in the source). Dayan tuned to C#4.
+Instrument : Tabla, ten takes: three open Ge, three closed Ke, one Na and
+             three Tin (named "tas" in the source). Dayan tuned to C#4.
              Built by Tools/build_tabla_sf2.py.
 
 Source     : Freesound - "tabla bols" pack, by mmiron, using the lossless
