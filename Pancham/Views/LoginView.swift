@@ -14,58 +14,62 @@ struct LoginView: View {
     @FocusState private var focusedField: Step?
 
     var body: some View {
-        ZStack {
-            Theme.canvas.ignoresSafeArea()
+        VStack(spacing: 0) {
+            PanchamLogo(height: 104)
+            Text("Pancham")
+                .font(Theme.serif(40))
+                .foregroundStyle(Theme.ink)
+                .padding(.top, 18)
 
-            VStack {
-                HStack {
-                    Text("Pancham · पंचम")
-                    Spacer()
-                    Text("Bhātkhaṇḍe Notation")
-                }
-                .font(Theme.ui(10))
-                .tracking(3)
-                .textCase(.uppercase)
-                .foregroundStyle(Theme.muted)
-                .padding(28)
-                Spacer()
-            }
-
-            VStack(spacing: 0) {
-                Text("A Manuscript for Riyaz")
-                    .font(Theme.ui(10))
-                    .tracking(3)
-                    .textCase(.uppercase)
-                    .foregroundStyle(Theme.muted)
-                    .padding(.bottom, 18)
-
-                PanchamStackedLockup(markSize: 80)
-
-                Rectangle().fill(Theme.ink).frame(width: 40, height: 1).padding(.vertical, 22)
+            VStack(spacing: 22) {
+                Text(step == .email
+                     ? "Sign in with your email to keep your songs on every Mac you use."
+                     : "Enter the 6-digit code sent to \(email.trimmingCharacters(in: .whitespacesAndNewlines)).")
+                    .font(Theme.ui(15))
+                    .foregroundStyle(Theme.soft)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 if step == .email {
-                    emailForm
+                    TextField("you@example.com", text: $email)
+                        .font(Theme.ui(17))
+                        .ruledField(isFocused: focusedField == .email)
+                        .focused($focusedField, equals: .email)
+                        .textContentType(.username)
+                        .onSubmit(sendCode)
+                    SolidButton(busy ? "Sending…" : "Send me a code", action: sendCode)
+                        .disabled(isEmpty(email))
                 } else {
-                    codeForm
+                    TextField("123456", text: $code)
+                        .font(Theme.ui(24))
+                        .monospacedDigit()
+                        .multilineTextAlignment(.center)
+                        .ruledField(isFocused: focusedField == .code)
+                        .focused($focusedField, equals: .code)
+                        .textContentType(.oneTimeCode)
+                        .onSubmit(verifyCode)
+                    SolidButton(busy ? "Signing in…" : "Sign in", action: verifyCode)
+                        .disabled(isEmpty(code))
+                    HStack(spacing: 24) {
+                        WordButton("Send it again", action: sendCode)
+                        WordButton("Use another email", action: startOver)
+                    }
                 }
 
                 if let error {
                     Text(error)
-                        .font(Theme.ui(12))
-                        .foregroundStyle(Theme.danger)
+                        .font(Theme.ui(14))
+                        .foregroundStyle(Theme.accent)
                         .multilineTextAlignment(.center)
-                        .padding(.top, 14)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.init(top: 48, leading: 52, bottom: 44, trailing: 52))
-            .frame(width: 460)
-            .background(Theme.paper)
-            .overlay(alignment: .top) { PaperTopRule().frame(height: 3) }
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
-            .shadow(color: .black.opacity(0.14), radius: 50, y: 16)
+            .frame(width: 320)
+            .padding(.top, 36)
+            .disabled(busy)
         }
-        .frame(minWidth: 720, minHeight: 680)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.bg)
         .onAppear {
             DispatchQueue.main.async { focusedField = .email }
         }
@@ -75,97 +79,17 @@ struct LoginView: View {
         }
     }
 
-    private var emailForm: some View {
-        VStack(spacing: 14) {
-            Text("Sign in with your email to sync your notations.")
-                .font(Theme.display(15))
-                .foregroundStyle(Theme.muted)
-                .multilineTextAlignment(.center)
-
-            TextField("you@example.com", text: $email)
-                .textFieldStyle(.plain)
-                .font(Theme.ui(14))
-                .foregroundStyle(Theme.ink)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(Theme.gridBg)
-                .overlay(Rectangle().strokeBorder(Theme.ink, lineWidth: 1))
-                .focused($focusedField, equals: .email)
-                .disabled(busy)
-                .onSubmit { sendCode() }
-
-            Button(action: sendCode) {
-                HStack(spacing: 8) {
-                    if busy { ProgressView().controlSize(.small) }
-                    Text(busy ? "Sending code…" : "Send sign-in code")
-                        .font(Theme.ui(13, weight: .medium))
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(Theme.ink)
-                .foregroundStyle(Theme.paper)
-            }
-            .buttonStyle(.plain)
-            .disabled(busy || email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
+    private func isEmpty(_ text: String) -> Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private var codeForm: some View {
-        VStack(spacing: 14) {
-            Text("Enter the 6-digit code sent to \(email.trimmingCharacters(in: .whitespacesAndNewlines)).")
-                .font(Theme.display(15))
-                .foregroundStyle(Theme.muted)
-                .multilineTextAlignment(.center)
-
-            TextField("123456", text: $code)
-                .textFieldStyle(.plain)
-                .font(Theme.mono(20))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Theme.ink)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(Theme.gridBg)
-                .overlay(Rectangle().strokeBorder(Theme.ink, lineWidth: 1))
-                .focused($focusedField, equals: .code)
-                .disabled(busy)
-                .onSubmit { verifyCode() }
-
-            Button(action: verifyCode) {
-                HStack(spacing: 8) {
-                    if busy { ProgressView().controlSize(.small) }
-                    Text(busy ? "Signing in…" : "Sign in")
-                        .font(Theme.ui(13, weight: .medium))
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(Theme.ink)
-                .foregroundStyle(Theme.paper)
-            }
-            .buttonStyle(.plain)
-            .disabled(busy || code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-            HStack(spacing: 16) {
-                Button("Resend code") { sendCode() }
-                    .buttonStyle(.plain)
-                    .font(Theme.ui(12))
-                    .foregroundStyle(Theme.accent)
-                    .disabled(busy)
-
-                Button("Use a different email") {
-                    activeTask?.cancel()
-                    activeTask = nil
-                    error = nil
-                    code = ""
-                    step = .email
-                    DispatchQueue.main.async { focusedField = .email }
-                }
-                .buttonStyle(.plain)
-                .font(Theme.ui(12))
-                .foregroundStyle(Theme.muted)
-                .disabled(busy)
-            }
-            .padding(.top, 4)
-        }
+    private func startOver() {
+        activeTask?.cancel()
+        activeTask = nil
+        error = nil
+        code = ""
+        step = .email
+        DispatchQueue.main.async { focusedField = .email }
     }
 
     private func sendCode() {

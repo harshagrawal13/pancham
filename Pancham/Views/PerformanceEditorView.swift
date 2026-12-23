@@ -16,12 +16,11 @@ struct PerformanceEditorView: View {
             // Header
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("PLAYING ORDER")
-                        .font(Theme.ui(10, weight: .medium))
-                        .tracking(2.2)
-                        .foregroundStyle(Theme.muted)
+                    Text("Playing order")
+                        .font(Theme.serif(22))
+                        .foregroundStyle(Theme.ink)
                     Text(isCustom ? "Your own order" : "Usual \(composition.form.displayName) order")
-                        .font(Theme.display(18, weight: .medium))
+                        .font(Theme.ui(14))
                         .foregroundStyle(Theme.ink)
                 }
                 Spacer()
@@ -30,19 +29,19 @@ struct PerformanceEditorView: View {
             }
             .padding(20)
 
-            Rectangle().fill(Theme.ruleFaint).frame(height: 1)
+            Rectangle().fill(Theme.line).frame(height: 1)
 
             // Step list
             List {
                 ForEach(Array(displayedSteps.enumerated()), id: \.element.id) { idx, step in
                     HStack(spacing: 12) {
                         Text("\(idx + 1).")
-                            .font(Theme.ui(11))
-                            .foregroundStyle(Theme.muted)
+                            .font(Theme.ui(13))
+                            .foregroundStyle(Theme.soft)
                             .frame(width: 22, alignment: .trailing)
 
                         Text(stepLabel(step))
-                            .font(Theme.display(15))
+                            .font(Theme.serif(15))
                             .foregroundStyle(Theme.ink)
 
                         Spacer()
@@ -61,7 +60,7 @@ struct PerformanceEditorView: View {
                             ),
                             in: 1...8
                         )
-                        .font(Theme.ui(12))
+                        .font(Theme.ui(13))
                         .fixedSize()
 
                         Button(role: .destructive) {
@@ -73,7 +72,7 @@ struct PerformanceEditorView: View {
                         } label: {
                             Image(systemName: "trash")
                                 .font(.system(size: 11))
-                                .foregroundStyle(Theme.danger.opacity(0.8))
+                                .foregroundStyle(Theme.accent.opacity(0.8))
                         }
                         .buttonStyle(.plain)
                     }
@@ -86,8 +85,9 @@ struct PerformanceEditorView: View {
                 }
             }
             .listStyle(.inset)
+            .scrollContentBackground(.hidden)
 
-            Rectangle().fill(Theme.ruleFaint).frame(height: 1)
+            Rectangle().fill(Theme.line).frame(height: 1)
 
             // Footer
             HStack {
@@ -121,7 +121,7 @@ struct PerformanceEditorView: View {
             .padding(16)
         }
         .frame(width: 480, height: 460)
-        .background(Theme.paper)
+        .background(Theme.bg)
     }
 
     private func mutateSteps(actionName: String, _ edit: (inout [PerformanceStep]) -> Void) {

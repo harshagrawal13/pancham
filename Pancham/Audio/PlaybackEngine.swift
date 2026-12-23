@@ -88,6 +88,8 @@ final class PlaybackEngine {
     nonisolated static let minBPM: Double = 20
     nonisolated static let maxBPM: Double = 300
     static let tonicRange: ClosedRange<Int> = 55...67
+    /// How often a looped line is played before the music ends: over a quarter of an hour.
+    static let loopRepeats = 250
     /// The Sa of the dayan recorded in `tabla.sf2` (C#4).
     static let recordedDayanSa = 61
 
@@ -98,6 +100,8 @@ final class PlaybackEngine {
     private(set) var countdown: Int? = nil
     private(set) var current: Cursor? = nil
     private(set) var currentStep: Int? = nil
+    /// The line that `current` is on. It changes once a line, so a page can follow it without watching every matra.
+    private(set) var currentRow: Composition.Row? = nil
     private(set) var audioError: String? = nil
 
     // MARK: - Reactive Settings
@@ -120,12 +124,19 @@ final class PlaybackEngine {
         }
     }
 
+    /// The step played over and over, for practising one line. Nil plays the whole piece.
+    private(set) var loopedStep: Int? = nil
+
     var beat: Beat = .tabla {
         didSet {
             if beat != oldValue {
                 recompileInPlace()
             }
         }
+    }
+
+    var sitarEnabled: Bool = true {
+        didSet { applyVolumes() }
     }
 
     var sitarVolume: Float = 0.85 {
@@ -184,6 +195,7 @@ final class PlaybackEngine {
     @ObservationIgnored private var schedulerGeneration: UInt64 = 0
     @ObservationIgnored private var activeTimer: DispatchSourceTimer?
     @ObservationIgnored private var countdownTask: Task<Void, Never>?
+    @ObservationIgnored private var auditionTask: Task<Void, Never>?
 
     /// Held until playback ends: a sync can replace the editor's composition while this one is playing.
     @ObservationIgnored private var activeComposition: Composition?
@@ -356,7 +368,7 @@ final class PlaybackEngine {
 
     private func applyVolumes() {
         tablaMix.outputVolume = tablaVolume
-        melodyMix.outputVolume = sitarVolume
+        melodyMix.outputVolume = sitarEnabled ? sitarVolume : 0
         metronomeMix.outputVolume = metronomeVolume
         droneMix.outputVolume = droneVolume
     }
@@ -426,7 +438,8 @@ final class PlaybackEngine {
             composition: composition,
             bpm: effectiveBPM,
             tonic: tonicMidi,
-            beat: beat
+            beat: beat,
+            loopedStep: loopedStep
         )
         guard compiled.totalDuration > 0 else { return }
         guard ensureEngineRunning() else { return }
@@ -467,7 +480,8 @@ final class PlaybackEngine {
             composition: comp,
             bpm: effectiveBPM,
             tonic: tonicMidi,
-            beat: beat
+            beat: beat,
+            loopedStep: loopedStep
         )
         guard ensureEngineRunning() else { return }
         isPaused = false
@@ -501,7 +515,8 @@ final class PlaybackEngine {
             composition: comp,
             bpm: effectiveBPM,
             tonic: tonicMidi,
-            beat: beat
+            beat: beat,
+            loopedStep: loopedStep
         )
         guard let targetTime = compiled.timeFor(stepIndex: stepIndex, cell: cell, now: now) else { return }
         countdownTask?.cancel()
@@ -519,7 +534,51 @@ final class PlaybackEngine {
         startScheduler(from: targetTime)
     }
 
+    /// Stays on one step until told otherwise. Music that is on that step carries on from the same matra; on any
+    /// other, it moves there.
+    func loop(_ step: Int?) {
+        guard step != loopedStep else { return }
+        let playing = isPlaying && countdown == nil
+        let beat = 60 / effectiveBPM
+        let offset = playing ? currentPlaybackOffset() : pausedOffset
+        let place = current, placeStep = currentStep
+        loopedStep = step
+        guard let comp = activeComposition else { return }
+        compiled = Self.compile(composition: comp, bpm: effectiveBPM, tonic: tonicMidi, beat: self.beat, loopedStep: step)
+        guard let target = step ?? placeStep else { return }
+        let cell = target == placeStep ? place?.cell ?? 0 : 0
+        guard let start = compiled.timeFor(stepIndex: target, cell: cell, now: 0) else { return }
+        pausedOffset = start + (target == placeStep ? offset.truncatingRemainder(dividingBy: beat) : 0)
+        if playing {
+            cancelScheduler()
+            silenceAllNotes()
+            startScheduler(from: pausedOffset)
+        }
+    }
+
+    /// Sounds one swara as it is written, while nothing is playing.
+    func audition(_ token: String) {
+        guard !isPlaying, case .note(let pitch) = SwaraPitch.classify(Substring(token), tonic: tonicMidi) else { return }
+        auditionTask?.cancel()
+        let hadDrone = droneEnabled
+        droneEnabled = false            // only the note, not the tanpura with it
+        let running = ensureEngineRunning()
+        droneEnabled = hadDrone
+        guard running else { return }
+        silenceAllNotes()
+        let sitar = sitarSampler
+        let due = DispatchTime.now() + Self.quiet + 0.005
+        midiQueue.async { sitar.schedule(.on(pitch, 96), at: sitar.sampleTime(at: due)) }
+        auditionTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.6))
+            guard let self, !Task.isCancelled, !self.isPlaying else { return }
+            self.silenceAllNotes()
+            self.pauseEngine()
+        }
+    }
+
     func stop() {
+        auditionTask?.cancel()
         countdownTask?.cancel()
         countdownTask = nil
         countdown = nil
@@ -534,6 +593,7 @@ final class PlaybackEngine {
         isPaused = false
         current = nil
         currentStep = nil
+        currentRow = nil
         pausedOffset = 0
         activeComposition = nil
     }
@@ -548,7 +608,8 @@ final class PlaybackEngine {
             composition: comp,
             bpm: effectiveBPM,
             tonic: tonicMidi,
-            beat: beat
+            beat: beat,
+            loopedStep: loopedStep
         )
         if playingNow {
             cancelScheduler()
@@ -569,7 +630,8 @@ final class PlaybackEngine {
             composition: comp,
             bpm: newBPM,
             tonic: tonicMidi,
-            beat: beat
+            beat: beat,
+            loopedStep: loopedStep
         )
         pausedOffset = min(newOffset, compiled.totalDuration)
         if playingNow {
@@ -731,6 +793,8 @@ final class PlaybackEngine {
                         guard let self, self.schedulerGeneration == gen else { return }
                         if self.current != cursor { self.current = cursor }
                         if self.currentStep != step { self.currentStep = step }
+                        let row = Composition.Row(section: cursor.section, line: cursor.line)
+                        if self.currentRow != row { self.currentRow = row }
                     }
                 }
 
@@ -774,6 +838,7 @@ final class PlaybackEngine {
         isPaused = false
         current = nil
         currentStep = nil
+        currentRow = nil
         pausedOffset = 0
         activeComposition = nil
         onFinish?()
@@ -831,10 +896,14 @@ final class PlaybackEngine {
         composition: Composition,
         bpm: Double,
         tonic: Int,
-        beat: Beat
+        beat: Beat,
+        loopedStep: Int?
     ) -> CompiledTimeline {
         let beatDur = 60.0 / max(1, bpm)
-        let units = composition.performanceUnits()
+        var units = composition.performanceUnits()
+        if let unit = units.first(where: { $0.stepIndex == loopedStep }) {
+            units = Array(repeating: unit, count: Self.loopRepeats)
+        }
         let markers = composition.taal.markers
         let theka = beat == .tabla ? composition.taal.theka : []
 

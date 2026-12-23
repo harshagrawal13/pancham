@@ -2,96 +2,162 @@ import SwiftUI
 import AppKit
 import os
 
-/// Archival manuscript palette and typography tokens, with thread-safe font caching.
+/// Colour and type tokens. Every colour has a day and a night value and follows the Mac's appearance.
 enum Theme {
-    static let canvas    = Color(hex: 0xE8E2D3)
-    static let paper     = Color(hex: 0xF4EFE6)
-    static let ink       = Color(hex: 0x2B1A1F)
-    static let muted     = Color(hex: 0x7A6A6F)
-    static let ruleFaint = Color(hex: 0xC8BBB8)
-    static let gridBg    = Color(hex: 0xFBF8F0)
-    static let gridRule  = Color(hex: 0xD4C8C3)
-    static let taalBg    = Color(hex: 0xECE4D5)
-    static let lyricBg   = Color(hex: 0xF0E9DC)
-    static let sidebar   = Color(hex: 0x2B1A1F)
-    static let accent    = Color(hex: 0x7A3A3F)
-    static let danger    = Color(hex: 0x8A3A3A)
-    static let legendBg  = Color(hex: 0xECE4D5)
-    static let codeBg    = Color(hex: 0xFBF8F0)
+    static let bg       = Color(day: 0xFAF9F5, night: 0x141413)
+    static let side     = Color(day: 0xF3F1E9, night: 0x1B1B19)
+    static let selected = Color(day: 0xE6E2D5, night: 0x2C2C28)
+    static let line     = Color(day: 0xE3E0D5, night: 0x33322E)
+    static let ink      = Color(day: 0x141413, night: 0xF0EEE6)
+    static let soft     = Color(day: 0x6B6963, night: 0xA3A098)
+    /// The lines of a song that isn't being sung just now.
+    static let faded    = Color(day: 0xAAA69B, night: 0x5D5B54)
+    static let accent   = Color(day: 0xB8502F, night: 0xE07B54)
+    /// The disc behind the matra being played.
+    static let disc     = Color(day: 0xF2D9CD, night: 0x5A3022)
+    static let good     = Color(day: 0x2E7D4F, night: 0x6FBF8F)
 
-    enum Fonts {
-        static let devanagari    = "Noto Serif Devanagari"
-        static let display       = "EB Garamond"
-        static let displayItalic = "EB Garamond Italic"
-        static let ui            = "IBM Plex Sans"
-    }
+    // The ruled table
+    static let rule     = Color(day: 0x4A4844, night: 0x77746C)
+    static let thin     = Color(day: 0xDEDACD, night: 0x35342F)
+    static let swaras   = Color(day: 0xFFFEFB, night: 0x191917)
+    static let words    = Color(day: 0xF4F1E8, night: 0x1F1F1C)
 
     private struct FontKey: Hashable {
-        let name: String
+        let family: String?         // nil is the system serif, New York
         let size: CGFloat
-        let weightRaw: CGFloat
-        let italic: Bool
+        let weight: CGFloat
     }
 
-    private static let fontCacheLock = OSAllocatedUnfairLock<[FontKey: Font]>(initialState: [:])
+    private static let fontCache = OSAllocatedUnfairLock<[FontKey: Font]>(initialState: [:])
 
-    private static func cachedFont(
-        name: String,
-        size: CGFloat,
-        weight: NSFont.Weight = .regular,
-        italic: Bool = false
-    ) -> Font {
-        let key = FontKey(name: name, size: size, weightRaw: weight.rawValue, italic: italic)
-        return fontCacheLock.withLock { cache in
-            if let existing = cache[key] { return existing }
-            var traits: [NSFontDescriptor.TraitKey: Any] = [.weight: weight]
-            if italic { traits[.slant] = 1.0 }
-            let desc = NSFontDescriptor(fontAttributes: [
-                .family: name,
-                .traits: traits,
-            ])
-            let ns = NSFont(descriptor: desc, size: size)
-                ?? NSFont(name: name, size: size)
-                ?? NSFont.systemFont(ofSize: size, weight: weight)
-            let swiftUIFont = Font(ns)
-            cache[key] = swiftUIFont
-            return swiftUIFont
+    private static func font(_ family: String?, _ size: CGFloat, _ weight: NSFont.Weight) -> Font {
+        let key = FontKey(family: family, size: size, weight: weight.rawValue)
+        return fontCache.withLock { cache in
+            if let known = cache[key] { return known }
+            let system = NSFont.systemFont(ofSize: size, weight: weight)
+            let descriptor = family.map {
+                NSFontDescriptor(fontAttributes: [.family: $0, .traits: [NSFontDescriptor.TraitKey.weight: weight]])
+            } ?? system.fontDescriptor.withDesign(.serif)
+            let font = Font(descriptor.flatMap { NSFont(descriptor: $0, size: size) } ?? system)
+            cache[key] = font
+            return font
         }
     }
 
     static func devanagari(_ size: CGFloat, weight: NSFont.Weight = .regular) -> Font {
-        cachedFont(name: Fonts.devanagari, size: size, weight: weight)
+        font("Noto Serif Devanagari", size, weight)
     }
 
-    static func display(_ size: CGFloat, weight: NSFont.Weight = .regular, italic: Bool = false) -> Font {
-        cachedFont(name: Fonts.display, size: size, weight: weight, italic: italic)
+    static func serif(_ size: CGFloat, weight: NSFont.Weight = .regular) -> Font {
+        font(nil, size, weight)
+    }
+
+    /// For titles and words, which may be in either script.
+    static func serif(for text: String, _ size: CGFloat) -> Font {
+        text.unicodeScalars.contains { (0x0900...0x097F).contains($0.value) } ? devanagari(size) : serif(size)
     }
 
     static func ui(_ size: CGFloat, weight: NSFont.Weight = .regular) -> Font {
-        cachedFont(name: Fonts.ui, size: size, weight: weight)
-    }
-
-    static func mono(_ size: CGFloat) -> Font {
-        .system(size: size, design: .monospaced)
+        font("IBM Plex Sans", size, weight)
     }
 }
 
 extension Color {
-    init(hex: UInt32, opacity: Double = 1) {
-        self.init(
-            red:   Double((hex >> 16) & 0xFF) / 255.0,
-            green: Double((hex >> 8)  & 0xFF) / 255.0,
-            blue:  Double(hex         & 0xFF) / 255.0,
-            opacity: opacity
-        )
+    init(day: UInt32, night: UInt32) {
+        self.init(nsColor: NSColor(name: nil) { appearance in
+            let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? night : day
+            return NSColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+                           blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        })
     }
 }
 
-struct PaperTopRule: View {
+/// A button that is only its word. It darkens under the pointer, and stays dark while it is the current choice.
+struct WordButton: View {
+    let title: String
+    var isOn = false
+    var onColor = Theme.ink
+    let action: () -> Void
+
+    @State private var hovering = false
+
+    init(_ title: String, isOn: Bool = false, onColor: Color = Theme.ink, action: @escaping () -> Void) {
+        self.title = title
+        self.isOn = isOn
+        self.onColor = onColor
+        self.action = action
+    }
+
     var body: some View {
-        VStack(spacing: 1) {
-            Rectangle().fill(Theme.ink).frame(height: 1)
-            Rectangle().fill(Theme.ink).frame(height: 1)
+        Button(action: action) {
+            Text(title)
+                .font(Theme.ui(14, weight: isOn ? .medium : .regular))
+                .foregroundStyle(isOn ? onColor : hovering ? Theme.ink : Theme.soft)
+                .fixedSize()
+                .frame(minHeight: 32)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// The one filled button of a page.
+struct SolidButton: View {
+    let title: String
+    let action: () -> Void
+
+    init(_ title: String, action: @escaping () -> Void) {
+        self.title = title
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.ui(14, weight: .medium))
+                .foregroundStyle(Theme.bg)
+                .padding(.horizontal, 22)
+                .frame(height: 40)
+                .background(Theme.ink, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The three dots that open a menu.
+struct MoreMenu<Content: View>: View {
+    let label: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        Menu { content } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Theme.soft)
+                .frame(width: 28, height: 32)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+
+extension View {
+    /// A text field drawn as a line to write on.
+    func ruledField(isFocused: Bool = false) -> some View {
+        textFieldStyle(.plain)
+            .foregroundStyle(Theme.ink)
+            .padding(.vertical, 6)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(isFocused ? Theme.accent : Theme.line).frame(height: 1)
+            }
     }
 }

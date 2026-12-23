@@ -8,363 +8,435 @@ struct RenameTarget: Identifiable, Equatable {
     let isGlobal: Bool
 }
 
-struct LibrarySidebar: View {
-    let library: Library
-    let global: Library
-    let account: Account
-    let engine: SyncEngine
-    @Binding var selectedURL: URL?
-
-    let onNewFile: (Library) -> Void
-    let onNewFolder: (Library) -> Void
-    let onNewFileIn: (Library, LibraryFolder) -> Void
+struct SidebarActions {
+    let onSelect: (URL) -> Void
+    let onRiyaz: () -> Void
+    let onNewSong: (_ isGlobal: Bool, _ folder: LibraryFolder?) -> Void
+    let onNewFolder: (_ isGlobal: Bool) -> Void
     let onRename: (RenameTarget) -> Void
     let onDelete: (URL) -> Void
-    let onAddToLibrary: (URL) -> Void
-    let onPublish: (URL) -> Void
     let onRecentlyDeleted: () -> Void
     let onSignOut: () -> Void
+}
 
-    /// Keyed by folder path; users can freely collapse even the folder containing the active file.
-    @State private var expandedFolders: Set<String> = []
+/// Riyaz, then the songs in their folders, then the songs that have none.
+struct LibrarySidebar: View {
+    let ws: LibraryWorkspace
+    /// Nil while a song is open.
+    let riyaz: RiyazSession?
+    let actions: SidebarActions
+
+    @State private var query = ""
+    @FocusState private var isSearching: Bool
+    /// Folders the person has closed, by path. Kept between launches.
+    @State private var closed = Set(UserDefaults.standard.stringArray(forKey: "closedFolders") ?? [])
+    /// Folders opened during riyaz, where they start closed to leave room for the alankars.
+    @State private var peeked: Set<String> = []
     @State private var folderPendingDelete: LibraryFolder?
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    librarySection(
-                        title: "Library",
-                        emptyText: "No notations yet.",
-                        lib: library,
-                        isGlobal: false,
-                        canEdit: true
-                    )
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                PanchamLogo(height: 40)
+                Text("Pancham").font(Theme.serif(22, weight: .medium)).foregroundStyle(Theme.ink)
+            }
+            .padding(.horizontal, 12)
+            .accessibilityElement(children: .combine)
 
-                    if account.isAdmin || global.totalCount > 0 {
-                        librarySection(
-                            title: "Global library",
-                            emptyText: "Nothing shared yet.",
-                            lib: global,
-                            isGlobal: true,
-                            canEdit: account.isAdmin
-                        )
+            search
+                .padding(.horizontal, 12)
+                .padding(.top, 10)
+                .padding(.bottom, 12)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if query.isEmpty { practice }
+                    songs(in: ws.library, isGlobal: false, canEdit: true)
+                    if ws.account.isAdmin || ws.global.totalCount > 0 { shared }
+                    if !query.isEmpty, results(in: ws.library).isEmpty, results(in: ws.global).isEmpty {
+                        note("No song matches “\(query)”.")
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 16)
+                .padding(.bottom, 16)
             }
+            .scrollIndicators(.automatic)
 
-            Rectangle().fill(Theme.paper.opacity(0.12)).frame(height: 1)
-
-            // Isolated footer so sync ticks never re-render the library tree above.
-            SyncStatusFooter(
-                email: account.email,
-                isAdmin: account.isAdmin,
-                engine: engine,
-                onRecentlyDeleted: onRecentlyDeleted,
-                onSignOut: onSignOut
-            )
-        }
-        .frame(width: 248)
-        .background(Theme.sidebar)
-        .onChange(of: selectedURL) { _, newURL in
-            guard let newURL else { return }
-            let parentPath = newURL.deletingLastPathComponent().standardizedFileURL.path
-            if parentPath != library.root.standardizedFileURL.path,
-               parentPath != global.root.standardizedFileURL.path {
-                expandedFolders.insert(parentPath)
+            SyncTrouble(engine: ws.engine)
+            HStack(spacing: 20) {
+                WordButton("New song") { actions.onNewSong(false, openFolder) }
+                    .keyboardShortcut("n", modifiers: .command)
+                WordButton("New folder") { actions.onNewFolder(false) }
+                Spacer(minLength: 0)
+                AccountMenu(ws: ws, actions: actions)
             }
+            .padding(.horizontal, 12)
+            .padding(.top, 6)
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Theme.side)
         .alert(
             "Move folder to Trash?",
-            isPresented: Binding(
-                get: { folderPendingDelete != nil },
-                set: { if !$0 { folderPendingDelete = nil } }
-            ),
+            isPresented: Binding { folderPendingDelete != nil } set: { if !$0 { folderPendingDelete = nil } },
             presenting: folderPendingDelete
         ) { folder in
-            Button("Cancel", role: .cancel) { folderPendingDelete = nil }
-            Button("Move to Trash", role: .destructive) {
-                let url = folder.url
-                folderPendingDelete = nil
-                onDelete(url)
-            }
+            Button("Cancel", role: .cancel) {}
+            Button("Move to Trash", role: .destructive) { actions.onDelete(folder.url) }
         } message: { folder in
-            Text("“\(folder.name)” contains \(folder.files.count) \(folder.files.count == 1 ? "notation" : "notations"). All of them will be moved to Trash.")
+            Text("“\(folder.name)” holds \(folder.files.count) \(folder.files.count == 1 ? "song" : "songs"). All of them will be moved to Trash.")
+        }
+    }
+
+    // MARK: - Search
+
+    private var search: some View {
+        TextField("Find a song  ⌘K", text: $query)
+            .focused($isSearching)
+            .font(Theme.ui(14))
+            .ruledField(isFocused: isSearching)
+            .onSubmit {
+                if let first = (results(in: ws.library) + results(in: ws.global)).first { open(first.url) }
+            }
+            .onKeyPress(.escape) { endSearch(); return .handled }
+            .background {
+                Button("") { isSearching = true }
+                    .keyboardShortcut("k", modifiers: .command)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            }
+    }
+
+    private func endSearch() {
+        query = ""
+        isSearching = false
+    }
+
+    private func matches(_ file: LibraryFile, in folder: String = "") -> Bool {
+        query.isEmpty || [file.displayName, file.raga, file.taal, folder].contains { $0.localizedStandardContains(query) }
+    }
+
+    private func results(in library: Library) -> [LibraryFile] {
+        library.folders.flatMap { folder in folder.files.filter { matches($0, in: folder.name) } } + library.looseFiles.filter { matches($0) }
+    }
+
+    private func open(_ url: URL) {
+        endSearch()
+        actions.onSelect(url)
+    }
+
+    // MARK: - Riyaz
+
+    @ViewBuilder
+    private var practice: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SidebarRow(isSelected: false, action: actions.onRiyaz) {
+                Text("Riyaz").font(Theme.serif(17)).foregroundStyle(Theme.ink).frame(minHeight: 26)
+            }
+            .keyboardShortcut("t", modifiers: [.command, .shift])
+            if let riyaz { RiyazRows(session: riyaz) }
+        }
+    }
+
+    // MARK: - Songs
+
+    private var shared: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Shared with everyone").font(Theme.ui(13)).foregroundStyle(Theme.soft)
+                Spacer(minLength: 0)
+                if ws.account.isAdmin {
+                    MoreMenu(label: "Add to the shared library") {
+                        Button("New shared song…") { actions.onNewSong(true, nil) }
+                        Button("New shared folder…") { actions.onNewFolder(true) }
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 14)
+            songs(in: ws.global, isGlobal: true, canEdit: ws.account.isAdmin)
         }
     }
 
     @ViewBuilder
-    private func librarySection(
-        title: String,
-        emptyText: String,
-        lib: Library,
-        isGlobal: Bool,
-        canEdit: Bool
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title.uppercased())
-                    .font(Theme.ui(10, weight: .semibold))
-                    .tracking(2.0)
-                    .foregroundStyle(Theme.paper.opacity(0.85))
-                Spacer()
-                if canEdit {
-                    HStack(spacing: 4) {
-                        Button { onNewFolder(lib) } label: {
-                            Image(systemName: "folder.badge.plus")
-                                .font(.system(size: 11))
-                                .foregroundStyle(Theme.paper.opacity(0.7))
-                                .padding(4)
-                        }
-                        .buttonStyle(.plain)
-                        .help("New folder")
-
-                        Button { onNewFile(lib) } label: {
-                            Image(systemName: "plus")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Theme.paper.opacity(0.85))
-                                .padding(4)
-                        }
-                        .buttonStyle(.plain)
-                        .keyboardShortcut(isGlobal ? nil : KeyboardShortcut("n"))
-                        .help(isGlobal ? "New shared notation" : "New notation (⌘N)")
-                    }
-                }
-            }
-            .padding(.horizontal, 6)
-
-            if lib.looseFiles.isEmpty && lib.folders.isEmpty {
-                Text(emptyText)
-                    .font(Theme.ui(11.5))
-                    .foregroundStyle(Theme.paper.opacity(0.45))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-            } else {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(lib.looseFiles) { file in
-                        fileRow(file, isGlobal: isGlobal, canEdit: canEdit, indented: false)
-                    }
-
-                    if !lib.looseFiles.isEmpty && !lib.folders.isEmpty {
-                        Rectangle()
-                            .fill(Theme.paper.opacity(0.10))
-                            .frame(height: 1)
-                            .padding(.vertical, 6)
-                            .padding(.horizontal, 6)
-                    }
-
-                    ForEach(lib.folders) { folder in
-                        let key = folder.url.standardizedFileURL.path
-                        let isOpen = expandedFolders.contains(key)
-                        FolderRowView(
-                            folder: folder,
-                            isOpen: isOpen,
-                            canEdit: canEdit,
-                            onToggle: {
-                                if isOpen { expandedFolders.remove(key) }
-                                else { expandedFolders.insert(key) }
-                            },
-                            onNewFile: { onNewFileIn(lib, folder) },
+    private func songs(in library: Library, isGlobal: Bool, canEdit: Bool) -> some View {
+        ForEach(library.folders) { folder in
+            let files = folder.files.filter { matches($0, in: folder.name) }
+            if query.isEmpty || !files.isEmpty {
+                let isOpen = !query.isEmpty || isOpen(folder)
+                FolderBlock(folder: folder, isOpen: isOpen, canEdit: canEdit,
+                            onToggle: { toggle(folder) },
+                            onNewSong: { actions.onNewSong(isGlobal, folder) },
                             onRename: {
-                                onRename(RenameTarget(
-                                    url: folder.url,
-                                    originalName: folder.name,
-                                    isFolder: true,
-                                    isGlobal: isGlobal
-                                ))
+                                actions.onRename(RenameTarget(url: folder.url, originalName: folder.name, isFolder: true, isGlobal: isGlobal))
                             },
-                            onDelete: {
-                                if folder.files.isEmpty {
-                                    onDelete(folder.url)
-                                } else {
-                                    folderPendingDelete = folder
-                                }
-                            }
-                        )
-
-                        if isOpen {
-                            ForEach(folder.files) { file in
-                                fileRow(file, isGlobal: isGlobal, canEdit: canEdit, indented: true)
-                            }
-                        }
-                    }
+                            onDelete: { folder.files.isEmpty ? actions.onDelete(folder.url) : (folderPendingDelete = folder) },
+                            onDrop: { drop($0, on: folder.url, in: library, canEdit: canEdit) }) {
+                    if files.isEmpty { note("Drag a song here").padding(.leading, 18) }
+                    ForEach(files) { row($0, in: library, folder: folder, isGlobal: isGlobal, canEdit: canEdit) }
                 }
             }
+        }
+        let loose = library.looseFiles.filter { matches($0) }
+        if !loose.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(loose) { row($0, in: library, folder: nil, isGlobal: isGlobal, canEdit: canEdit) }
+            }
+        } else if library.totalCount == 0, library.folders.isEmpty, query.isEmpty {
+            note(isGlobal ? "Nothing shared yet." : "No songs yet.")
         }
     }
 
-    private func fileRow(_ file: LibraryFile, isGlobal: Bool, canEdit: Bool, indented: Bool) -> some View {
-        let isSelected = selectedURL?.standardizedFileURL == file.url.standardizedFileURL
-        return Button {
-            selectedURL = file.url
-        } label: {
-            HStack(spacing: 0) {
-                Rectangle()
-                    .fill(isSelected ? Theme.paper : Color.clear)
-                    .frame(width: 2.5)
+    private func note(_ text: String) -> some View {
+        Text(text).font(Theme.ui(14)).foregroundStyle(Theme.soft).padding(.horizontal, 12).padding(.vertical, 6)
+    }
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(file.displayName)
-                        .font(Theme.devanagari(13.5, weight: isSelected ? .medium : .regular))
-                        .foregroundStyle(file.isCorrupt ? Theme.danger : (isSelected ? Theme.paper : Theme.paper.opacity(0.86)))
-                        .lineLimit(1)
-                    Text(file.subtitle)
-                        .font(Theme.ui(10))
-                        .foregroundStyle(Theme.paper.opacity(isSelected ? 0.68 : 0.45))
-                        .lineLimit(1)
+    private func row(_ file: LibraryFile, in library: Library, folder: LibraryFolder?, isGlobal: Bool, canEdit: Bool) -> some View {
+        SongRow(file: file, isSelected: riyaz == nil && ws.selectedURL == file.url, isIndented: folder != nil) { open(file.url) }
+            .draggable(file.url.path)
+            .contextMenu {
+                if isGlobal {
+                    Button("Add to my library") { Task { await ws.addToLibrary(file.url) } }
                 }
-                .padding(.leading, indented ? 20 : 10)
-                .padding(.trailing, 8)
-                .padding(.vertical, 6)
-
-                Spacer(minLength: 0)
-            }
-            .background(isSelected ? Theme.paper.opacity(0.13) : Color.clear)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
-            if isGlobal {
-                Button("Add to my library") { onAddToLibrary(file.url) }
                 if canEdit {
-                    Divider()
                     Button("Rename…") {
-                        onRename(RenameTarget(
-                            url: file.url,
-                            originalName: file.url.deletingPathExtension().lastPathComponent,
-                            isFolder: false,
-                            isGlobal: true
-                        ))
+                        actions.onRename(RenameTarget(url: file.url, originalName: file.url.deletingPathExtension().lastPathComponent,
+                                                      isFolder: false, isGlobal: isGlobal))
+                    }
+                    Menu("Move to") {
+                        ForEach(library.folders.filter { $0.url != folder?.url }) { target in
+                            Button(target.name) { ws.move(file.url, to: target.url) }
+                        }
+                        if folder != nil {
+                            Divider()
+                            Button("No folder") { ws.move(file.url, to: nil) }
+                        }
+                    }
+                    if !isGlobal, ws.account.isAdmin {
+                        Button("Share a copy with everyone") { Task { await ws.publish(file.url) } }
                     }
                     Divider()
-                    Button("Move to Trash", role: .destructive) { onDelete(file.url) }
+                    Button("Move to Trash", role: .destructive) { actions.onDelete(file.url) }
                 }
-            } else {
-                Button("Rename…") {
-                    onRename(RenameTarget(
-                        url: file.url,
-                        originalName: file.url.deletingPathExtension().lastPathComponent,
-                        isFolder: false,
-                        isGlobal: false
-                    ))
-                }
-                if account.isAdmin {
-                    Divider()
-                    Button("Publish a copy to the global library") { onPublish(file.url) }
-                }
-                Divider()
-                Button("Move to Trash", role: .destructive) { onDelete(file.url) }
             }
+    }
+
+    private func drop(_ paths: [String], on folder: URL, in library: Library, canEdit: Bool) -> Bool {
+        let urls = paths.map { URL(fileURLWithPath: $0).standardizedFileURL }.filter(library.contains)
+        guard canEdit, !urls.isEmpty else { return false }
+        for url in urls { ws.move(url, to: folder) }
+        closed.remove(key(folder))
+        keepClosed()
+        return true
+    }
+
+    // MARK: - Folders
+
+    private func key(_ url: URL) -> String { url.standardizedFileURL.path }
+
+    private func isOpen(_ folder: LibraryFolder) -> Bool {
+        riyaz == nil ? !closed.contains(key(folder.url)) : peeked.contains(key(folder.url))
+    }
+
+    private func toggle(_ folder: LibraryFolder) {
+        if riyaz == nil {
+            closed.formSymmetricDifference([key(folder.url)])
+            keepClosed()
+        } else {
+            peeked.formSymmetricDifference([key(folder.url)])
         }
+    }
+
+    private func keepClosed() { UserDefaults.standard.set(closed.sorted(), forKey: "closedFolders") }
+
+    /// Where a new song goes: beside the one that is open.
+    private var openFolder: LibraryFolder? {
+        guard riyaz == nil, let parent = ws.selectedURL?.deletingLastPathComponent() else { return nil }
+        return ws.library.folders.first { key($0.url) == key(parent) }
     }
 }
 
-private struct FolderRowView: View {
-    let folder: LibraryFolder
-    let isOpen: Bool
-    let canEdit: Bool
-    let onToggle: () -> Void
-    let onNewFile: () -> Void
-    let onRename: () -> Void
-    let onDelete: () -> Void
+// MARK: - Rows
+
+private struct SidebarRow<Label: View>: View {
+    let isSelected: Bool
+    let action: () -> Void
+    @ViewBuilder let label: Label
 
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 6) {
-            Button(action: onToggle) {
-                HStack(spacing: 6) {
-                    Text(isOpen ? "▾" : "▸")
-                        .font(Theme.ui(10))
-                        .foregroundStyle(Theme.paper.opacity(0.55))
-                        .frame(width: 10)
-                    Text(folder.name)
-                        .font(Theme.ui(12, weight: .medium))
-                        .foregroundStyle(Theme.paper.opacity(0.86))
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                }
+        Button(action: action) {
+            label
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(isSelected ? Theme.selected : hovering ? Theme.selected.opacity(0.55) : .clear,
+                            in: RoundedRectangle(cornerRadius: 7))
                 .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            if hovering && canEdit {
-                Button(action: onNewFile) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Theme.paper.opacity(0.85))
-                        .padding(3)
-                }
-                .buttonStyle(.plain)
-                .help("New notation in \(folder.name)")
-            } else {
-                Text("\(folder.files.count)")
-                    .font(Theme.mono(10))
-                    .foregroundStyle(Theme.paper.opacity(0.45))
-                    .padding(.trailing, 3)
-            }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(hovering ? Theme.paper.opacity(0.07) : Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .contextMenu {
-            if canEdit {
-                Button("New notation here…", action: onNewFile)
-                Divider()
-                Button("Rename…", action: onRename)
-                Divider()
-                Button("Move to Trash", role: .destructive, action: onDelete)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// What there is to practise. The alankars follow one another in this order.
+private struct RiyazRows: View {
+    let session: RiyazSession
+
+    var body: some View {
+        let on = session.page == .alankar ? AlankarSession.passes[session.pass].alankar : nil
+        ForEach(Alankar.all.indices, id: \.self) { index in
+            row("\(index + 1)", Alankar.all[index].name, isSelected: on == index) { session.go(toAlankar: index) }
+        }
+        row("", "Tanpura and voice", isSelected: session.page == .tanpura) { session.showTanpura() }
+        if let breakdown = session.breakdown {
+            row("", "Last session" + (breakdown.score.map { ": \($0), \(Breakdown.grade($0).lowercased())" } ?? ": not graded"),
+                isSelected: session.page == .breakdown || session.isGrading) { session.showBreakdown() }
+        }
+    }
+
+    private func row(_ number: String, _ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        SidebarRow(isSelected: isSelected, action: action) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(number)
+                    .monospacedDigit()
+                    .foregroundStyle(isSelected ? Theme.accent : Theme.soft)
+                    .frame(width: 17, alignment: .trailing)
+                Text(title).foregroundStyle(isSelected ? Theme.ink : Theme.soft).lineLimit(1)
             }
+            .font(Theme.ui(14, weight: isSelected ? .medium : .regular))
         }
     }
 }
 
-/// Isolated sync status footer — only this tiny view re-renders on sync state changes.
-private struct SyncStatusFooter: View {
-    let email: String
-    let isAdmin: Bool
-    let engine: SyncEngine
-    let onRecentlyDeleted: () -> Void
-    let onSignOut: () -> Void
+private struct SongRow: View {
+    let file: LibraryFile
+    let isSelected: Bool
+    let isIndented: Bool
+    let action: () -> Void
+
+    @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(engine.hasProblem ? Theme.danger : (engine.status == .syncing ? Color(hex: 0xD4A843) : Color(hex: 0x4E9F6E)))
-                    .frame(width: 6, height: 6)
-                Text(engine.statusText)
-                    .font(Theme.ui(10.5))
-                    .foregroundStyle(Theme.paper.opacity(0.62))
-                    .lineLimit(1)
-            }
-            .help(engine.statusText)
-
-            Spacer(minLength: 0)
-
-            Menu {
-                Text(isAdmin ? "\(email) (admin)" : email)
-                Divider()
-                Button("Recently deleted…", action: onRecentlyDeleted)
-                Divider()
-                Button("Sign out", role: .destructive, action: onSignOut)
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Theme.paper.opacity(0.75))
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
+        // A tap rather than a button: a button would keep the drag for itself.
+        VStack(alignment: .leading, spacing: 1) {
+            Text(file.displayName)
+                .font(Theme.serif(for: file.displayName, 16))
+                .foregroundStyle(Theme.ink)
+            Text(file.subtitle)
+                .font(Theme.ui(13))
+                .foregroundStyle(file.isCorrupt ? Theme.accent : Theme.soft)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .lineLimit(1)
+        .padding(.leading, isIndented ? 30 : 12)
+        .padding(.trailing, 12)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(isSelected ? Theme.selected : hovering ? Theme.selected.opacity(0.55) : .clear, in: RoundedRectangle(cornerRadius: 7))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: action)
+        .onHover { hovering = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, action)
+    }
+}
+
+private struct FolderBlock<Songs: View>: View {
+    let folder: LibraryFolder
+    let isOpen: Bool
+    let canEdit: Bool
+    let onToggle: () -> Void
+    let onNewSong: () -> Void
+    let onRename: () -> Void
+    let onDelete: () -> Void
+    let onDrop: ([String]) -> Bool
+    @ViewBuilder let songs: Songs
+
+    @State private var hovering = false
+    @State private var isTargeted = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                Button(action: onToggle) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(Theme.soft)
+                            .rotationEffect(.degrees(isOpen ? 90 : 0))
+                            .frame(width: 8)
+                        Text(folder.name).font(Theme.ui(14.5, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: 32)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(isOpen ? "Open" : "Closed")
+
+                if hovering && canEdit {
+                    Button(action: onNewSong) {
+                        Image(systemName: "plus").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.soft).frame(width: 24, height: 28)
+                    }
+                    .buttonStyle(.plain)
+                    .help("New song in \(folder.name)")
+                }
+            }
+            .padding(.horizontal, 12)
+            .background(hovering ? Theme.selected.opacity(0.55) : .clear, in: RoundedRectangle(cornerRadius: 7))
+            .onHover { hovering = $0 }
+            .contextMenu {
+                if canEdit {
+                    Button("New song here…", action: onNewSong)
+                    Button("Rename…", action: onRename)
+                    Divider()
+                    Button("Move to Trash", role: .destructive, action: onDelete)
+                }
+            }
+
+            if isOpen { songs }
+        }
+        .background(isTargeted && canEdit ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 9))
+        .dropDestination(for: String.self) { paths, _ in onDrop(paths) } isTargeted: { isTargeted = $0 }
+    }
+}
+
+// MARK: - The foot of the sidebar
+
+/// Says nothing while the songs are in step with the server. Apart from the list, so that a sync never redraws it.
+private struct SyncTrouble: View {
+    let engine: SyncEngine
+
+    var body: some View {
+        if engine.hasProblem || engine.status == .offline {
+            Text(engine.statusText)
+                .font(Theme.ui(13))
+                .foregroundStyle(engine.hasProblem ? Theme.accent : Theme.soft)
+                .lineLimit(2)
+                .help(engine.statusText)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+        }
+    }
+}
+
+private struct AccountMenu: View {
+    let ws: LibraryWorkspace
+    let actions: SidebarActions
+
+    var body: some View {
+        MoreMenu(label: "Account and library") {
+            Section(ws.account.isAdmin ? "\(ws.account.email) (admin)" : ws.account.email) {
+                Text(ws.engine.statusText)
+            }
+            if !ws.unsortedByRaga.isEmpty {
+                Button("Put loose songs into raag folders") { ws.sortByRaga() }
+            }
+            Button("Recently deleted…", action: actions.onRecentlyDeleted)
+            Divider()
+            Button("Sign out", action: actions.onSignOut)
+        }
     }
 }

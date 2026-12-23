@@ -14,8 +14,7 @@ struct RootView: View {
                 LoginView(session: session)
             }
         }
-        .frame(minWidth: 1100, minHeight: 760)
-        .preferredColorScheme(.light)
+        .frame(minWidth: 1100, minHeight: 720)
     }
 }
 
@@ -45,152 +44,71 @@ struct LibraryEditor: View {
     let prefs: Preferences
 
     @State private var ws: LibraryWorkspace
-    @State private var playback = PlaybackEngine()
-    @State private var tuner = TunerEngine()
-    /// The notation being edited. Notations open for reading, and go back to it when another one is selected.
-    @State private var editingURL: URL?
-    @State private var showNowPlaying = false
-    @State private var showRiyaz = false
+    @State private var playback: PlaybackEngine
+    @State private var riyaz: RiyazSession
+    @State private var writer = Writer()
+    /// A song that was just made, and opens for writing once it has loaded.
+    @State private var newSong: URL?
+    @State private var overSidebar = false
     @State private var showPerformanceEditor = false
     @State private var showRecentlyDeleted = false
     @State private var sheetRequest: SheetRequest?
     @State private var historyTarget: HistoryTarget?
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     init(session: AuthSession, account: Account, prefs: Preferences) {
         self.session = session
         self.prefs = prefs
+        let playback = PlaybackEngine()
         self._ws = State(initialValue: LibraryWorkspace(session: session, account: account))
+        self._playback = State(initialValue: playback)
+        self._riyaz = State(initialValue: RiyazSession(playback: playback, tuner: TunerEngine()))
     }
 
-    private var overlayOpen: Bool { showNowPlaying || showRiyaz }
-
-    private var isEditing: Bool { editingURL != nil && editingURL == ws.selectedURL }
-
-    private var overlayTransition: AnyTransition {
-        reduceMotion ? .opacity : .move(edge: .bottom)
+    /// The open song, once it can be played.
+    private var song: Composition? {
+        ws.selectedURL == nil || ws.loadError != nil || ws.isLoading ? nil : ws.composition
     }
 
-    private var overlayAnimation: Animation {
-        reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.4, dampingFraction: 1.0)
+    private var source: SoundSource {
+        if riyaz.isOpen { return .riyaz(riyaz) }
+        return song.map(SoundSource.song) ?? .nothing
     }
 
     var body: some View {
-        ZStack {
+        VStack(spacing: 0) {
             HStack(spacing: 0) {
-                LibrarySidebar(
-                    library: ws.library,
-                    global: ws.global,
-                    account: ws.account,
-                    engine: ws.engine,
-                    selectedURL: $ws.selectedURL,
-                    onNewFile: { lib in
-                        sheetRequest = .newFile(isGlobal: lib === ws.global, folder: nil)
-                    },
-                    onNewFolder: { lib in
-                        sheetRequest = .newFolder(isGlobal: lib === ws.global)
-                    },
-                    onNewFileIn: { lib, folder in
-                        sheetRequest = .newFile(isGlobal: lib === ws.global, folder: folder)
-                    },
-                    onRename: { target in
-                        sheetRequest = .rename(target)
-                    },
-                    onDelete: { url in
-                        if ws.selectedURL == url.standardizedFileURL {
-                            playback.stop()
-                            showNowPlaying = false
-                        }
-                        ws.delete(url)
-                    },
-                    onAddToLibrary: { url in
-                        Task { await ws.addToLibrary(url) }
-                    },
-                    onPublish: { url in
-                        Task { await ws.publish(url) }
-                    },
-                    onRecentlyDeleted: {
-                        showRecentlyDeleted = true
-                    },
-                    onSignOut: {
-                        playback.stop()
-                        tuner.end()
-                        ws.stop()
-                        Task { await session.signOut() }
-                    }
-                )
-                .disabled(overlayOpen)      // its shortcuts must not act behind Play or Riyaz
-
-                EditorPane(
-                    ws: ws,
-                    isEditing: isEditing,
-                    toolbarDisabled: overlayOpen,
-                    onToggleEditing: { editingURL = isEditing ? nil : ws.selectedURL },
-                    onNewFile: { sheetRequest = .newFile(isGlobal: false, folder: nil) },
-                    onPlay: {
-                        ws.flushEdits()
-                        withAnimation(overlayAnimation) { showNowPlaying = true }
-                    },
-                    onRiyaz: {
-                        withAnimation(overlayAnimation) { showRiyaz = true }
-                    },
-                    onPerformance: {
-                        showPerformanceEditor = true
-                    },
-                    onHistory: {
-                        guard let url = ws.selectedURL else { return }
-                        ws.flushEdits()
-                        let title = ws.composition.title.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let display = title.isEmpty ? url.deletingPathExtension().lastPathComponent : title
-                        historyTarget = HistoryTarget(
-                            url: url,
-                            name: display,
-                            canRestore: ws.canEdit(url: url)
-                        )
-                    },
-                    onAddToLibrary: {
-                        guard let url = ws.selectedURL else { return }
-                        Task { await ws.addToLibrary(url) }
-                    }
-                )
+                sidebar
+                page
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .bottom) { Notice(ws: ws) }
             }
-
-            if showNowPlaying, ws.selectedURL != nil {
-                NowPlayingView(composition: ws.composition, playback: playback) {
-                    withAnimation(overlayAnimation) { showNowPlaying = false }
-                }
-                .transition(overlayTransition)
-                .zIndex(10)
-            }
-
-            if showRiyaz {
-                RiyazView(tuner: tuner, playback: playback) {
-                    withAnimation(overlayAnimation) { showRiyaz = false }
-                }
-                .transition(overlayTransition)
-                .zIndex(11)
-            }
+            SoundBar(source: source, playback: playback, writer: writer, onPlay: togglePlay, onDone: writer.end)
         }
+        .background(Theme.bg)
+        .background(KeyMonitor(onKey: press))
         .onAppear {
+            writer.onSwara = { [playback] in playback.audition($0) }
+            riyaz.onLateBreakdown = { [ws] in ws.flash("Your riyaz is graded. Open Riyaz to see how it went.") }
             ws.start()
             consumePendingURLs()
         }
         .onDisappear {
+            riyaz.close()
             playback.stop()
-            tuner.end()
             ws.stop()
         }
-        .onChange(of: ws.selectedURL) { oldURL, newURL in
-            if oldURL != newURL {
-                if newURL != editingURL { editingURL = nil }
-                playback.stop()
-                playback.tempoOverride = nil        // a tempo chosen for one notation is not the next one's
-                if showNowPlaying {
-                    withAnimation(overlayAnimation) { showNowPlaying = false }
-                }
-                ws.loadSelected()
-            }
+        .onChange(of: ws.selectedURL) { _, _ in
+            guard !ws.isSelectionLoaded else { return }     // renamed or moved: still the same song
+            writer.end()
+            resetPlayback()
+            ws.loadSelected()
+        }
+        .onChange(of: ObjectIdentifier(ws.composition)) { _, _ in compositionLoaded() }
+        .onChange(of: riyaz.isOpen) { _, isOpen in
+            if !isOpen, let song { playback.cue(song) }         // the bar shows the song's own tempo again
+        }
+        .onChange(of: ws.composition.bpm) { _, _ in
+            if !riyaz.isOpen, !playback.isPlaying, !playback.isPaused, let song { playback.cue(song) }
         }
         .onChange(of: prefs.pendingOpenURLs) { _, _ in
             consumePendingURLs()
@@ -205,15 +123,12 @@ struct LibraryEditor: View {
             NameSheet(request: req) { value in
                 switch req {
                 case .newFile(let isGlobal, let folder):
-                    if ws.createNotation(named: value, in: folder?.url, global: isGlobal) != nil {
-                        editingURL = ws.selectedURL
-                    }
+                    riyaz.close()
+                    newSong = ws.createNotation(named: value, in: folder?.url, global: isGlobal)
                 case .newFolder(let isGlobal):
                     _ = ws.createFolder(named: value, global: isGlobal)
                 case .rename(let target):
-                    let wasEditing = isEditing
                     ws.rename(target.url, to: value)
-                    if wasEditing { editingURL = ws.selectedURL }
                 }
             }
         }
@@ -236,186 +151,222 @@ struct LibraryEditor: View {
         }
     }
 
+    private var sidebar: some View {
+        LibrarySidebar(
+            ws: ws,
+            riyaz: riyaz.isOpen ? riyaz : nil,
+            actions: SidebarActions(
+                onSelect: { url in
+                    riyaz.close()
+                    ws.selectedURL = url
+                },
+                onRiyaz: {
+                    writer.end()
+                    ws.flushEdits()
+                    riyaz.open()
+                },
+                onNewSong: { isGlobal, folder in sheetRequest = .newFile(isGlobal: isGlobal, folder: folder) },
+                onNewFolder: { sheetRequest = .newFolder(isGlobal: $0) },
+                onRename: { sheetRequest = .rename($0) },
+                onDelete: { ws.delete($0) },
+                onRecentlyDeleted: { showRecentlyDeleted = true },
+                onSignOut: {
+                    riyaz.close()
+                    playback.stop()
+                    ws.stop()
+                    Task { await session.signOut() }
+                }
+            )
+        )
+        .frame(width: 284)
+        // The music has the room while it plays.
+        .opacity(playback.isPlaying && !overSidebar ? 0.45 : 1)
+        .animation(.easeInOut(duration: 0.4), value: playback.isPlaying && !overSidebar)
+        .background(Theme.side)
+        .onHover { overSidebar = $0 }
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        if riyaz.isOpen {
+            RiyazStage(session: riyaz)
+        } else if ws.selectedURL == nil {
+            VStack(spacing: 20) {
+                Text(ws.library.totalCount == 0 ? "Write your first song" : "Choose a song")
+                    .font(Theme.serif(32))
+                    .foregroundStyle(Theme.ink)
+                if ws.library.totalCount == 0 {
+                    SolidButton("New song") { sheetRequest = .newFile(isGlobal: false, folder: nil) }
+                }
+            }
+        } else if let error = ws.loadError {
+            VStack(spacing: 14) {
+                Text("This song can't be read").font(Theme.serif(28)).foregroundStyle(Theme.ink)
+                Text(error).font(Theme.ui(14)).foregroundStyle(Theme.soft)
+                HStack(spacing: 20) {
+                    WordButton("History…", action: showHistory)
+                    if let url = ws.selectedURL {
+                        WordButton("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                    }
+                }
+            }
+            .multilineTextAlignment(.center)
+            .padding(40)
+        } else if ws.isLoading {
+            ProgressView().controlSize(.small)
+        } else {
+            SongPage(
+                composition: ws.composition,
+                playback: playback,
+                writer: writer,
+                isReadOnly: ws.isReadOnly,
+                actions: PageActions(onMatra: chooseMatra, onLoop: loop, onDone: writer.end),
+                onWrite: { writer.isWriting ? writer.end() : write() },
+                onAddToLibrary: {
+                    guard let url = ws.selectedURL else { return }
+                    Task { await ws.addToLibrary(url) }
+                },
+                onRestart: { play(from: 0) },
+                onPlayingOrder: { showPerformanceEditor = true },
+                onHistory: showHistory
+            )
+            .id(ws.selectedURL)
+        }
+    }
+
+    // MARK: - Playing
+
+    private func togglePlay() {
+        if riyaz.isOpen {
+            riyaz.togglePlay()
+        } else if playback.isPlaying || playback.isPaused {
+            playback.togglePause(composition: ws.composition)
+        } else if let song {
+            play(from: writer.row.flatMap { song.matra(of: writer.cell, in: swaras(over: $0)) } ?? 0)
+        }
+    }
+
+    /// From a matra of the song, or of the line it is staying on.
+    private func play(from matra: Int) {
+        guard let song else { return }
+        writer.end()
+        ws.flushEdits()
+        playback.play(song, countsInTime: true, from: playback.loopedStep == nil ? matra : matra % song.taal.matras)
+    }
+
+    private func resetPlayback() {
+        guard !riyaz.isOpen else { return }
+        playback.stop()
+        playback.loop(nil)
+        playback.tempoOverride = nil        // a tempo chosen for one song is not the next one's
+        if let song { playback.cue(song) }
+    }
+
+    private func chooseMatra(_ row: Composition.Row, _ cell: Int) {
+        guard playback.isPlaying || ws.isReadOnly else { return write(at: row, cell) }
+        let swaras = swaras(over: row)
+        // A line sung more than once stays in the round that is playing.
+        guard let step = playback.currentRow == swaras ? playback.currentStep : ws.composition.step(playing: swaras) else { return }
+        if playback.loopedStep != nil, playback.loopedStep != step { playback.loop(nil) }
+        playback.seek(ws.composition, stepIndex: step, cell: cell)
+    }
+
+    private func loop(_ row: Composition.Row) {
+        guard let step = ws.composition.step(playing: row) else { return }
+        playback.loop(playback.loopedStep == step ? nil : step)
+    }
+
+    // MARK: - Writing
+
+    private func write(at row: Composition.Row? = nil, _ cell: Int = 0) {
+        guard let song, !ws.isReadOnly else { return }
+        let here = row ?? playback.currentRow
+        let cell = row == nil ? playback.current?.cell ?? 0 : cell
+        playback.stop()
+        NSApp.keyWindow?.makeFirstResponder(nil)        // the title or another field may have had the keys
+        writer.begin(song, at: here, cell: cell)
+    }
+
+    /// A line of words belongs to the swaras above it.
+    private func swaras(over row: Composition.Row) -> Composition.Row {
+        ws.composition.rows(of: .notation).last { $0.section == row.section && $0.line <= row.line } ?? row
+    }
+
+    /// Another song, or a newer copy of this one from the server.
+    private func compositionLoaded() {
+        if let song, !riyaz.isOpen, !playback.isPlaying, !playback.isPaused { playback.cue(song) }
+        if newSong != nil, newSong == ws.selectedURL {
+            newSong = nil
+            write()
+        } else if writer.isWriting {
+            writer.begin(ws.composition, at: writer.row, cell: writer.cell)
+        }
+    }
+
+    /// Keys that no text field has taken.
+    private func press(_ event: NSEvent) -> Bool {
+        let isEscape = event.characters == "\u{1B}"
+        if writer.isWriting {
+            if isEscape { writer.end(); return true }
+            guard let key = Writer.Key(event) else { return false }
+            writer.press(key)
+            return true
+        }
+        switch Writer.Key(event) {
+        case .space:
+            if !event.isARepeat { togglePlay() }
+            return true
+        case .up where riyaz.isOpen, .down where riyaz.isOpen:
+            let next = AlankarSession.passes[riyaz.pass].alankar + (event.specialKey == .downArrow ? 1 : -1)
+            if Alankar.all.indices.contains(next) { riyaz.go(toAlankar: next) }
+            return true
+        default:
+            return false
+        }
+    }
+
+    // MARK: - Sheets
+
+    private func showHistory() {
+        guard let url = ws.selectedURL else { return }
+        writer.end()
+        ws.flushEdits()
+        let title = ws.composition.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        historyTarget = HistoryTarget(
+            url: url,
+            name: title.isEmpty ? url.deletingPathExtension().lastPathComponent : title,
+            canRestore: ws.canEdit(url: url)
+        )
+    }
+
     private func consumePendingURLs() {
         let urls = prefs.drainPendingOpenURLs()
+        if !urls.isEmpty { riyaz.close() }
         for url in urls {
             ws.importExternal(url)
         }
     }
 }
 
-// MARK: - Editor Pane
-
-private struct EditorPane: View {
-    let ws: LibraryWorkspace
-    let isEditing: Bool
-    let toolbarDisabled: Bool
-    let onToggleEditing: () -> Void
-    let onNewFile: () -> Void
-    let onPlay: () -> Void
-    let onRiyaz: () -> Void
-    let onPerformance: () -> Void
-    let onHistory: () -> Void
-    let onAddToLibrary: () -> Void
-
-    var body: some View {
-        VStack(spacing: 0) {
-            toolbar
-            Rectangle().fill(Theme.ruleFaint).frame(height: 1)
-
-            ZStack {
-                Theme.canvas.ignoresSafeArea()
-
-                if ws.selectedURL == nil {
-                    emptyState
-                } else if let loadError = ws.loadError {
-                    corruptFileState(loadError)
-                } else if ws.isLoading {
-                    ProgressView()
-                } else {
-                    ScrollView {
-                        EditorView(
-                            composition: ws.composition,
-                            isRenderMode: !isEditing || ws.isReadOnly,
-                            isReadOnly: ws.isReadOnly
-                        )
-                        .padding(.horizontal, 36)
-                        .padding(.vertical, 32)
-                        .frame(maxWidth: .infinity)
-                    }
-                }
-            }
-        }
-    }
-
-    private var toolbar: some View {
-        HStack(spacing: 12) {
-            PanchamHorizontalLockup(markSize: 22)
-
-            ToolbarNotice(ws: ws)
-
-            Spacer(minLength: 8)
-
-            if ws.selectedURL != nil && ws.loadError == nil {
-                toolbarButton("Play", systemImage: "play.fill", filled: true, action: onPlay)
-                    .keyboardShortcut("p", modifiers: [.command, .shift])
-            }
-
-            toolbarButton("Riyaz", systemImage: "waveform", action: onRiyaz)
-                .keyboardShortcut("t", modifiers: [.command, .shift])
-                .help("Alankars, and the tanpura with a tuner")
-
-            if ws.selectedURL != nil && ws.loadError == nil {
-                if ws.isReadOnly {
-                    toolbarButton("Add to my library", systemImage: "plus.square.on.square", action: onAddToLibrary)
-                } else {
-                    toolbarButton(isEditing ? "Done" : "Edit", systemImage: isEditing ? "checkmark" : "pencil", action: onToggleEditing)
-                        .keyboardShortcut("r", modifiers: [.command])
-                }
-            }
-
-            if ws.selectedURL != nil && ws.loadError == nil {
-                Menu {
-                    if !ws.isReadOnly && ws.composition.form.isStructured {
-                        Button("Playing order…", action: onPerformance)
-                    }
-                    Button("History…", action: onHistory)
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Theme.ink)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("More")
-            }
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 10)
-        .background(Theme.paper)
-        .disabled(toolbarDisabled)
-    }
-
-    private func toolbarButton(
-        _ title: String,
-        systemImage: String? = nil,
-        filled: Bool = false,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                if let systemImage {
-                    Image(systemName: systemImage).font(.system(size: 10.5))
-                }
-                Text(title).font(Theme.ui(11.5, weight: filled ? .medium : .regular))
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(filled ? Theme.ink : Theme.gridBg)
-            .foregroundStyle(filled ? Theme.paper : Theme.ink)
-            .overlay(
-                RoundedRectangle(cornerRadius: 4)
-                    .strokeBorder(filled ? Theme.ink : Theme.ruleFaint, lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 4))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 16) {
-            Text("पंचम")
-                .font(Theme.devanagari(56))
-                .foregroundStyle(Theme.ink.opacity(0.16))
-            Text("Select a notation from the sidebar, or start a new one.")
-                .font(Theme.display(16))
-                .foregroundStyle(Theme.muted)
-            HStack(spacing: 12) {
-                toolbarButton("+ New notation", filled: true, action: onNewFile)
-                toolbarButton("Riyaz", systemImage: "waveform", action: onRiyaz)
-            }
-        }
-    }
-
-    private func corruptFileState(_ message: String) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 28))
-                .foregroundStyle(Theme.danger)
-            Text("This notation file could not be read.")
-                .font(Theme.display(18, weight: .medium))
-                .foregroundStyle(Theme.ink)
-            Text(message)
-                .font(Theme.ui(12))
-                .foregroundStyle(Theme.muted)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 420)
-            Text("Pancham kept the file untouched on disk so no data is lost.")
-                .font(Theme.ui(11.5))
-                .foregroundStyle(Theme.muted)
-        }
-        .padding(32)
-    }
-}
-
-/// Isolated so notices never invalidate `EditorView`. Sync status lives in the sidebar's footer.
-private struct ToolbarNotice: View {
+/// A line of news over the page, gone after a few seconds.
+private struct Notice: View {
     let ws: LibraryWorkspace
 
     var body: some View {
-        if let text = ws.notice ?? (ws.isReadOnly && ws.loadError == nil ? "Shared · read only" : nil) {
-            Text(text)
-                .font(Theme.ui(11))
-                .foregroundStyle(ws.notice != nil ? Theme.accent : Theme.muted)
-                .lineLimit(1)
+        if let notice = ws.notice {
+            Text(notice)
+                .font(Theme.ui(14))
+                .foregroundStyle(Theme.bg)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 10)
+                .background(Theme.ink, in: Capsule())
+                .padding(.bottom, 18)
+                .transition(.opacity)
         }
     }
 }
 
-// MARK: - Name Sheet (Auto-Focused, Keyboard-Driven)
+// MARK: - Names
 
 private struct NameSheet: View {
     let request: SheetRequest
@@ -435,26 +386,23 @@ private struct NameSheet: View {
         }
     }
 
-    private var eyebrow: String {
+    private var title: String {
         switch request {
         case .newFile(let isGlobal, let folder):
-            if let folder { return isGlobal ? "NEW GLOBAL NOTATION IN \(folder.name.uppercased())" : "NEW NOTATION IN \(folder.name.uppercased())" }
-            return isGlobal ? "NEW GLOBAL NOTATION" : "NEW NOTATION"
+            if let folder { return "New song in \(folder.name)" }
+            return isGlobal ? "New shared song" : "New song"
         case .newFolder(let isGlobal):
-            return isGlobal ? "NEW GLOBAL FOLDER" : "NEW FOLDER"
+            return isGlobal ? "New shared folder" : "New folder"
         case .rename(let target):
-            return target.isFolder ? "RENAME FOLDER" : "RENAME NOTATION"
+            return target.isFolder ? "Rename folder" : "Rename song"
         }
     }
 
-    private var subtitle: String {
+    /// Only where it isn't plain from the title.
+    private var subtitle: String? {
         switch request {
-        case .newFile(let isGlobal, _):
-            return isGlobal ? "Shared with everyone in the global library." : "Saved privately in your library."
-        case .newFolder(let isGlobal):
-            return isGlobal ? "Folders live inside the global library." : "Folders live inside your library."
-        case .rename:
-            return "Choose a new name."
+        case .newFile(isGlobal: true, _), .newFolder(isGlobal: true): "Everyone who uses Pancham sees this."
+        default: nil
         }
     }
 
@@ -471,23 +419,17 @@ private struct NameSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(eyebrow)
-                .font(Theme.ui(10, weight: .semibold))
-                .tracking(2.0)
-                .foregroundStyle(Theme.muted)
-
-            Text(subtitle)
-                .font(Theme.display(15))
+            Text(title)
+                .font(Theme.serif(22))
                 .foregroundStyle(Theme.ink)
+
+            if let subtitle {
+                Text(subtitle).font(Theme.ui(14)).foregroundStyle(Theme.soft)
+            }
 
             TextField("Name", text: $text)
-                .textFieldStyle(.plain)
-                .font(Theme.devanagari(16))
-                .foregroundStyle(Theme.ink)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .background(Theme.gridBg)
-                .overlay(Rectangle().strokeBorder(Theme.ink, lineWidth: 1))
+                .font(Theme.serif(for: text, 18))
+                .ruledField(isFocused: fieldFocused)
                 .focused($fieldFocused)
                 .onSubmit { submit() }
 
@@ -503,7 +445,7 @@ private struct NameSheet: View {
         }
         .padding(24)
         .frame(width: 400)
-        .background(Theme.paper)
+        .background(Theme.bg)
         .onAppear {
             DispatchQueue.main.async { fieldFocused = true }
         }

@@ -60,7 +60,7 @@ enum CompositionForm: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 }
 
-/// Observable box for a single cell so typing or toggling focus invalidates ONLY this cell.
+/// Observable box for a single cell so typing invalidates ONLY this cell.
 @Observable
 final class CellBox: Identifiable {
     let id = UUID()
@@ -72,9 +72,6 @@ final class CellBox: Identifiable {
             }
         }
     }
-
-    /// Scoped UI editing state (never serialized). Toggling this only invalidates this cell.
-    var isEditing: Bool = false
 
     @ObservationIgnored var onChange: (() -> Void)?
 
@@ -458,6 +455,21 @@ final class Composition: Codable {
         }
     }
 
+    /// A row for the words, right under a line of swaras.
+    func addWords(under line: Int, inSection section: Int) {
+        guard sections.indices.contains(section), sections[section].lines.indices.contains(line) else { return }
+        withUndo(actionName: "Add Words") {
+            self.performBatch {
+                self.sections[section].lines.insert(Line.empty(type: .lyric, matras: self.taal.matras), at: line + 1)
+                self.performance = self.performance.map { step in
+                    var step = step
+                    if step.section == section && step.line > line { step.line += 1 }
+                    return step
+                }
+            }
+        }
+    }
+
     func removeLine(id lineID: UUID, fromSection sectionID: UUID) {
         guard let sIdx = sections.firstIndex(where: { $0.id == sectionID }),
               sections[sIdx].lines.count > 1,
@@ -508,6 +520,31 @@ final class Composition: Codable {
                 }
             }
         }
+    }
+
+    // MARK: - Places on the page
+
+    /// One line of the page, by position.
+    struct Row: Hashable, Sendable {
+        let section: Int
+        let line: Int
+    }
+
+    /// Every line of one kind, from the top of the page to the bottom.
+    func rows(of type: LineType) -> [Row] {
+        sections.indices.flatMap { s in
+            sections[s].lines.indices.filter { sections[s].lines[$0].type == type }.map { Row(section: s, line: $0) }
+        }
+    }
+
+    /// The step that first plays a line. Nil for one that the playing order leaves out.
+    func step(playing row: Row) -> Int? {
+        performanceUnits().first { $0.section == row.section && $0.line == row.line }?.stepIndex
+    }
+
+    /// Where a cell first comes in the music, in matras from its start.
+    func matra(of cell: Int, in row: Row) -> Int? {
+        performanceUnits().firstIndex { $0.section == row.section && $0.line == row.line }.map { $0 * taal.matras + cell }
     }
 
     // MARK: - Performance Order
