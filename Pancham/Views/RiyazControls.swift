@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The bar under an alankar: play it, and set its tempo, Sa and the volume of each sound.
+/// The bar under the alankars: play them, and set its tempo, Sa and the volume of each sound.
 struct AlankarControls: View {
     @Bindable var playback: PlaybackEngine
     @Binding var sa: Int

@@ -1,68 +1,117 @@
 import Foundation
 
-/// One pass over the saptak in one direction, in phrases of `length` notes that each start a step further on:
-/// S R G, R G M, … up to high Sa for the aaroh, and the mirror image for the avroh.
-///
-/// Every note is one matra, and the phrases run on without a break. Only after the last one is there a rest, up
-/// to the next group of four, so that the Sa opening the next pass falls on the first beat of a group.
-struct Alankar: Identifiable, Hashable, Sendable {
+/// A practice pattern, written as its aaroh. The avroh is the mirror image: Sa for high Sa, Re for Ni, and so on.
+struct Alankar: Sendable {
+    /// How it begins, as it is said.
+    let name: String
+    /// The aaroh, in passes over the saptak. Most alankars take one; the first grows its phrase pass by pass.
+    fileprivate let passes: [[Phrase]]
+
+    /// Steps of the saptak above Sa, one per matra. Nil holds the note before it.
+    fileprivate typealias Phrase = [Int?]
+
+    /// Phrases that each repeat `shape` a step further up, for as long as they stay within `top`.
+    private static func climb(_ shape: Phrase, top: Int = 7) -> [Phrase] {
+        let highest = shape.compactMap { $0 }.max() ?? 0
+        return (0...(top - highest)).map { step in shape.map { $0.map { $0 + step } } }
+    }
+
+    /// The order of practice.
+    static let all: [Alankar] = [
+        Alankar(name: "Sa Re, Sa Re Ga, Sa Re Ga Ma", passes: (2...8).map { climb(Array(0..<$0)) }),
+        Alankar(name: "Sa Ga, Re Ma, Ga Pa", passes: [climb([0, 2])]),
+        Alankar(name: "Sa Re, Sa Ga, Sa Ma", passes: [(1...7).map { [0, $0] }]),
+        Alankar(name: "Sa Re Sa, Sa Re Ga Re Sa", passes: [(1...7).map { Array(0...$0) + (0..<$0).reversed() }]),
+        Alankar(name: "Ga Re Sa, Ma Ga Re", passes: [climb([2, 1, 0])]),
+        Alankar(name: "Sa Ni Re Sa, Re Sa Ga Re", passes: [climb([0, -1, 1, 0], top: 8)]),
+        // Three times round and home, held so that every phrase fills a cycle.
+        Alankar(name: "Sa Ni Sa Re, three times", passes: [climb([0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1, 0, nil, nil, nil], top: 8)]),
+        Alankar(name: "Sa Re Ga Ma, Re Ga Ma Sa", passes: [[0, 4].flatMap { low in
+            (0..<4).map { turn in (0..<4).map { low + ($0 + turn) % 4 } }
+        }]),
+        Alankar(name: "Sa Re Ga Sa Re Ga Ma", passes: [climb([0, 1, 2, 0, 1, 2, 3])]),
+        Alankar(name: "Sa Sa, Re Re, Ga Ga", passes: [climb([0, 0])]),
+        Alankar(name: "Sa Ma, Re Pa, Ga Dha", passes: [climb([0, 3])]),
+        Alankar(name: "Sa Ga Re Sa, Re Ma Ga Re", passes: [climb([0, 2, 1, 0])]),
+    ]
+}
+
+/// One pass of an alankar in one direction. The phrases run on without a break, one note to a matra, and the rest
+/// comes at the end: up to the next group of four, so that the next pass opens on the first beat of one.
+struct AlankarPass: Sendable {
+    /// What is sung: the names of the notes, or "aa".
+    enum Voice: String, CaseIterable, Sendable {
+        case swar, aakar
+    }
+
     enum Direction: String, CaseIterable, Sendable {
         case aaroh, avroh
     }
 
+    /// Its place in `Alankar.all`.
+    let alankar: Int
+    let voice: Voice
     let direction: Direction
-    let length: Int
+    /// Notes as a notation writes them, one per matra.
+    let phrases: [[String]]
+    let rests: Int
+    /// The matra it starts at, counted from the first sam.
+    let start: Int
 
+    var sung: Int { phrases.reduce(0) { $0 + $1.count } }
+    var beats: Int { sung + rests }
+}
+
+/// Every alankar in turn: aaroh and avroh in swar, then both again in aakar.
+enum AlankarSession {
     static let bpm = 80
-    /// The order of practice: every aaroh, from pairs up to the whole saptak, and only then every avroh.
-    static let all = Direction.allCases.flatMap { direction in
-        (2...8).map { Alankar(direction: direction, length: $0) }
-    }
+    /// The wait between an aaroh and its avroh, and before whatever follows the avroh.
+    static let wait = 4
 
-    private static let saptak = ["S", "R", "G", "M", "P", "D", "N", "^S"]
+    static let passes: [AlankarPass] = {
+        var passes: [AlankarPass] = []
+        var start = 0
+        for (index, alankar) in Alankar.all.enumerated() {
+            for voice in AlankarPass.Voice.allCases {
+                for direction in AlankarPass.Direction.allCases {
+                    for (number, phrases) in alankar.passes.enumerated() {
+                        let written = phrases.map { $0.map { note($0, direction) } }
+                        let sung = written.reduce(0) { $0 + $1.count }
+                        let isLast = number == alankar.passes.count - 1
+                        let rests = (4 - sung % 4) % 4 + (isLast ? wait : 0)
+                        passes.append(AlankarPass(alankar: index, voice: voice, direction: direction,
+                                                  phrases: written, rests: rests, start: start))
+                        start += sung + rests
+                    }
+                }
+            }
+        }
+        return passes
+    }()
 
-    var id: Self { self }
-
-    /// The first phrase as it is said, as in "Sa Re Ga".
-    var opening: String {
-        let names = ["Sa", "Re", "Ga", "Ma", "Pa", "Dha", "Ni", "Sa"]
-        return (direction == .aaroh ? names : names.reversed()).prefix(length).joined(separator: " ")
-    }
-
-    private var scale: [String] {
-        direction == .aaroh ? Self.saptak : Self.saptak.reversed()
-    }
-
-    /// Its phrases, in order.
-    var phrases: [[String]] {
-        let scale = scale
-        return (0...(scale.count - length)).map { Array(scale[$0..<($0 + length)]) }
-    }
-
-    /// One note per matra. Empty strings are rests.
-    var beats: [String] {
-        var beats = phrases.flatMap { $0 }
-        while !beats.count.isMultiple(of: 4) { beats.append("") }
-        return beats
-    }
-
-    /// The matra each alankar in `all` starts at, counted from the first sam.
-    static let starts: [Int] = all.indices.map { index in
-        all[..<index].reduce(0) { $0 + $1.beats.count }
-    }
-
-    /// The alankar in `all` that a matra of the whole practice belongs to.
-    static func index(atMatra matra: Int) -> Int {
-        starts.lastIndex { $0 <= matra } ?? 0
-    }
-
-    /// The whole practice as one notation. It fills whole cycles of Teentaal, so it can repeat from sam.
+    /// The whole session as one notation. Rests at the end fill its last cycle, so that it can repeat from sam.
     static func composition() -> Composition {
         let taal = TaalID.teentaal
-        let notes = all.flatMap(\.beats)
-        let lines = stride(from: 0, to: notes.count, by: taal.matras).map { start in
-            Line(cells: Array(notes[start..<(start + taal.matras)]))
+        var cells = passes.flatMap { $0.phrases.flatMap { $0 } + Array(repeating: "", count: $0.rests) }
+        while !cells.count.isMultiple(of: taal.matras) { cells.append("") }
+        let lines = stride(from: 0, to: cells.count, by: taal.matras).map { start in
+            Line(cells: Array(cells[start..<(start + taal.matras)]))
         }
         return Composition(title: "Alankars", taal: taal, bpm: "\(bpm)", sections: [CompositionSection(name: "", lines: lines)])
+    }
+
+    /// The pass that a matra of the session belongs to.
+    static func index(atMatra matra: Int) -> Int {
+        passes.lastIndex { $0.start <= matra } ?? 0
+    }
+
+    static func firstPass(of alankar: Int, _ voice: AlankarPass.Voice = .swar, _ direction: AlankarPass.Direction = .aaroh) -> Int {
+        passes.firstIndex { $0.alankar == alankar && $0.voice == voice && $0.direction == direction } ?? 0
+    }
+
+    private static func note(_ step: Int?, _ direction: AlankarPass.Direction) -> String {
+        guard let step else { return "-" }
+        // From the Ni below Sa up to the Re above high Sa.
+        return [".N", "S", "R", "G", "M", "P", "D", "N", "^S", "^R"][(direction == .aaroh ? step : 7 - step) + 1]
     }
 }

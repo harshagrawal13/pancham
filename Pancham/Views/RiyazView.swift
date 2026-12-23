@@ -11,10 +11,10 @@ struct RiyazView: View {
     /// One Sa for the whole practice.
     @AppStorage("riyazSa") private var sa = 61
     /// The tempo last practised at.
-    @AppStorage("riyazBPM") private var bpm = Double(Alankar.bpm)
+    @AppStorage("riyazBPM") private var bpm = Double(AlankarSession.bpm)
 
-    @State private var composition = Alankar.composition()
-    /// The alankar to start from. Once the music plays, it decides which one is shown.
+    @State private var composition = AlankarSession.composition()
+    /// The pass to start from. Once the music plays, it decides which one is shown.
     @State private var chosen = 0
     @State private var notationTempo: Double?
     @State private var notationSa: Int?
@@ -28,18 +28,23 @@ struct RiyazView: View {
     }
 
     var body: some View {
-        let index = matra.map(Alankar.index(atMatra:)) ?? chosen
+        let index = matra.map(AlankarSession.index(atMatra:)) ?? chosen
 
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                RiyazList(selected: onTanpura ? nil : index, onTanpura: openTanpura, onAlankar: open)
-                    .frame(width: 232)
+                RiyazList(
+                    selected: onTanpura ? nil : AlankarSession.passes[index].alankar,
+                    onTanpura: openTanpura,
+                    onAlankar: { open(AlankarSession.firstPass(of: $0)) }
+                )
+                    .frame(width: 248)
 
                 Group {
                     if onTanpura {
                         TanpuraView(tuner: tuner)
                     } else {
-                        AlankarView(index: index, matra: matra, countdown: playback.countdown, error: playback.audioError, onSelect: jump)
+                        AlankarView(index: index, matra: matra, countdown: playback.countdown, error: playback.audioError,
+                                    onPass: open, onMatra: jump)
                     }
                 }
                 .padding(.horizontal, 36)
@@ -56,7 +61,7 @@ struct RiyazView: View {
                     playback: playback,
                     sa: $sa,
                     onPlay: { togglePlay(index) },
-                    onRestart: { start(index) }
+                    onRestart: { start(AlankarSession.firstPass(of: AlankarSession.passes[index].alankar)) }
                 )
             }
         }
@@ -71,13 +76,13 @@ struct RiyazView: View {
         .onAppear {
             notationTempo = playback.tempoOverride
             notationSa = playback.tonicMidi
-            playback.tempoOverride = bpm == Double(Alankar.bpm) ? nil : bpm
+            playback.tempoOverride = bpm == Double(AlankarSession.bpm) ? nil : bpm
             playback.cue(composition)
             tune()
         }
         .onChange(of: sa) { _, _ in tune() }
         .onChange(of: playback.tempoOverride) { _, tempo in
-            bpm = tempo ?? Double(Alankar.bpm)
+            bpm = tempo ?? Double(AlankarSession.bpm)
         }
         .onDisappear {
             playback.stop()
@@ -118,13 +123,13 @@ struct RiyazView: View {
         onTanpura = true
     }
 
-    /// Carries on from the alankar while the music plays; otherwise only shows it, for Play to start from.
+    /// Carries on from the pass while the music plays; otherwise only shows it, for Play to start from.
     private func open(_ index: Int) {
         let playing = playback.isPlaying && playback.countdown == nil && !onTanpura
         onTanpura = false
         chosen = index
         if playing {
-            jump(to: Alankar.starts[index])
+            jump(to: AlankarSession.passes[index].start)
         } else {
             playback.stop()
         }
@@ -132,7 +137,7 @@ struct RiyazView: View {
 
     private func start(_ index: Int) {
         chosen = index
-        playback.play(composition, withCountdown: true, loops: true, from: Alankar.starts[index])
+        playback.play(composition, withCountdown: true, loops: true, from: AlankarSession.passes[index].start)
     }
 
     private func togglePlay(_ index: Int) {
@@ -149,7 +154,7 @@ struct RiyazView: View {
     }
 }
 
-/// Everything there is to practise, in the order it plays.
+/// Everything there is to practise. The alankars follow one another in this order.
 private struct RiyazList: View {
     /// Nil while the tanpura is open.
     let selected: Int?
@@ -165,37 +170,37 @@ private struct RiyazList: View {
                 .padding(.bottom, 10)
 
             row("Tanpura and tuner", isSelected: selected == nil, action: onTanpura)
+                .padding(.bottom, 8)
 
-            ForEach(Alankar.Direction.allCases, id: \.self) { direction in
-                Text(direction.rawValue.capitalized)
-                    .font(Theme.ui(11, weight: .medium))
-                    .foregroundStyle(Theme.paper.opacity(0.55))
-                    .padding(.horizontal, 10)
-                    .padding(.top, 14)
-                    .padding(.bottom, 3)
-                ForEach(Alankar.all.indices.filter { Alankar.all[$0].direction == direction }, id: \.self) { index in
-                    row(Alankar.all[index].opening, isSelected: selected == index) { onAlankar(index) }
-                }
+            ForEach(Alankar.all.indices, id: \.self) { index in
+                row("Alankar \(index + 1)", detail: Alankar.all[index].name, isSelected: selected == index) { onAlankar(index) }
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 20)
+        .padding(.vertical, 18)
         .frame(maxHeight: .infinity)
         .background(Theme.sidebar)
     }
 
-    private func row(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+    private func row(_ title: String, detail: String? = nil, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(Theme.ui(12.5, weight: isSelected ? .medium : .regular))
-                .foregroundStyle(Theme.paper.opacity(isSelected ? 1 : 0.8))
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-                .padding(.horizontal, 10)
-                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                .background(isSelected ? Theme.accent : .clear, in: RoundedRectangle(cornerRadius: 5))
-                .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(Theme.ui(13, weight: .medium))
+                    .foregroundStyle(Theme.paper)
+                if let detail {
+                    Text(detail)
+                        .font(Theme.ui(11.5))
+                        .foregroundStyle(Theme.paper.opacity(isSelected ? 0.9 : 0.62))
+                }
+            }
+            .lineLimit(1)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(isSelected ? Theme.accent : .clear, in: RoundedRectangle(cornerRadius: 5))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
