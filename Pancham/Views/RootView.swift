@@ -79,7 +79,7 @@ struct LibraryEditor: View {
             HStack(spacing: 0) {
                 sidebar
                 page
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
                     .overlay(alignment: .bottom) { Notice(ws: ws) }
             }
             SoundBar(source: source, playback: playback, writer: writer, onPlay: togglePlay, onDone: writer.end)

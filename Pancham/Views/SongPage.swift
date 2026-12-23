@@ -134,27 +134,41 @@ private struct SongHead: View {
         }
     }
 
+    /// In one row where there is room for it, otherwise in two.
     private var fields: some View {
-        HStack(alignment: .bottom, spacing: 16) {
-            field("Raag", "Yaman", $composition.raga, width: 110)
-            labelled("Taal") {
-                Picker("Taal", selection: Binding { composition.taal } set: { composition.changeTaal(to: $0) }) {
-                    ForEach(TaalID.allCases) { Text($0.displayName).tag($0) }
-                }
-                .labelsHidden()
-                .fixedSize()
-            }
-            field("Laya", "Madhya", $composition.laya, width: 80)
-            field("Tempo", "120", Binding { composition.bpm } set: { composition.bpm = String($0.filter(\.isNumber).prefix(3)) }, width: 48)
-            labelled("Form") {
-                Picker("Form", selection: Binding { composition.form } set: { composition.changeForm(to: $0) }) {
-                    ForEach(CompositionForm.allCases) { Text($0.displayName).tag($0) }
-                }
-                .labelsHidden()
-                .fixedSize()
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .bottom, spacing: 16) { music; pace }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .bottom, spacing: 16) { music }
+                HStack(alignment: .bottom, spacing: 16) { pace }
             }
         }
         .padding(.top, 8)
+    }
+
+    @ViewBuilder
+    private var music: some View {
+        field("Raag", "Yaman", $composition.raga, width: 110)
+        labelled("Taal") {
+            Picker("Taal", selection: Binding { composition.taal } set: { composition.changeTaal(to: $0) }) {
+                ForEach(TaalID.allCases) { Text($0.displayName).tag($0) }
+            }
+            .labelsHidden()
+            .fixedSize()
+        }
+    }
+
+    @ViewBuilder
+    private var pace: some View {
+        field("Laya", "Madhya", $composition.laya, width: 80)
+        field("Tempo", "120", Binding { composition.bpm } set: { composition.bpm = String($0.filter(\.isNumber).prefix(3)) }, width: 48)
+        labelled("Form") {
+            Picker("Form", selection: Binding { composition.form } set: { composition.changeForm(to: $0) }) {
+                ForEach(CompositionForm.allCases) { Text($0.displayName).tag($0) }
+            }
+            .labelsHidden()
+            .fixedSize()
+        }
     }
 
     private func field(_ label: String, _ example: String, _ text: Binding<String>, width: CGFloat) -> some View {
