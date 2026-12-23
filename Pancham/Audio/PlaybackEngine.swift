@@ -622,6 +622,12 @@ final class PlaybackEngine {
                 }
             }
         }
+        // A click handed over early can only be taken back by stopping its player.
+        if metronomePlayer.isPlaying {
+            midiQueue.sync {}       // the cancelled scheduler is done handing over
+            metronomePlayer.stop()
+            if engine.isRunning { _ = PanchamStartPlayer(metronomePlayer) }
+        }
     }
 
     private func startScheduler(from offset: Double) {
