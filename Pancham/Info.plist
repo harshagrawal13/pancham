@@ -29,7 +29,7 @@
 	<key>ATSApplicationFontsPath</key>
 	<string>Fonts</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Pancham listens to your voice to show how close you are to each swara while you practise with the tanpura.</string>
+	<string>Pancham listens to your voice to show how close you are to each swara, and to grade your riyaz. What you sing is never saved.</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

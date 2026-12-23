@@ -89,7 +89,7 @@ enum AlankarSession {
         return passes
     }()
 
-    /// The whole session as one notation. Rests at the end fill its last cycle, so that it can repeat from sam.
+    /// The whole session as one notation. Rests at the end fill its last cycle.
     static func composition() -> Composition {
         let taal = TaalID.teentaal
         var cells = passes.flatMap { $0.phrases.flatMap { $0 } + Array(repeating: "", count: $0.rests) }

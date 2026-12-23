@@ -59,6 +59,8 @@ targets:
       - path: Pancham/Audio/Alankar.swift
       - path: Pancham/Audio/EventCursor.swift
       - path: Pancham/Audio/TablaTheka.swift
+      # Grading a riyaz session, from the recording to the teacher's words. It touches no screen and no device.
+      - path: Pancham/Grading
       - path: Pancham/Audio/TanpuraTuning.swift
       - path: Pancham/DSL/SwaraParser.swift
     settings:

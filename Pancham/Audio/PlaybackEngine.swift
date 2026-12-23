@@ -65,6 +65,15 @@ final class PlaybackEngine {
         let cell: Int
     }
 
+    /// Where in the piece the music was when it could be heard.
+    struct Stretch: Sendable {
+        /// Seconds on the host's clock, with the delay of the output (long over Bluetooth) counted in.
+        let heardAt: Double
+        /// Matras from the start of the piece.
+        let matra: Double
+        let bpm: Double
+    }
+
     /// What keeps the beat under the melody.
     enum Beat: String, CaseIterable, Identifiable, Sendable {
         case tabla = "Tabla"
@@ -178,8 +187,18 @@ final class PlaybackEngine {
 
     /// Held until playback ends: a sync can replace the editor's composition while this one is playing.
     @ObservationIgnored private var activeComposition: Composition?
-    /// Riyaz: the piece starts again from sam, in time, until it is stopped.
-    @ObservationIgnored private var loops = false
+    /// Riyaz counts in at its own tempo.
+    @ObservationIgnored private var countsInTime = false
+
+    /// A stretch of music that began, or nil when it stopped. A seek or a new tempo ends one and begins another.
+    @ObservationIgnored var onStretch: ((Stretch?) -> Void)?
+    /// The piece played to its end.
+    @ObservationIgnored var onFinish: (() -> Void)?
+    /// Everything the engine sends to the speaker, as it does so. Called on an audio thread.
+    @ObservationIgnored var onOutput: AVAudioNodeTapBlock? {
+        didSet { tapOutput() }
+    }
+    @ObservationIgnored private var outputTapped = false
     private var scoreBPM: Double = PlaybackEngine.defaultBPM
     @ObservationIgnored private var compiled = CompiledTimeline()
     @ObservationIgnored private var playbackStartHostTime: DispatchTime = .now()
@@ -275,6 +294,12 @@ final class PlaybackEngine {
         return drone.start()
     }
 
+    private func tapOutput() {
+        if outputTapped { engine.mainMixerNode.removeTap(onBus: 0) }
+        outputTapped = onOutput != nil
+        if let onOutput { engine.mainMixerNode.installTap(onBus: 0, bufferSize: 4096, format: nil, block: onOutput) }
+    }
+
     private func ensureEngineRunning() -> Bool {
         setupGraph()
         if droneEnabled {
@@ -338,6 +363,7 @@ final class PlaybackEngine {
 
     private func handleRouteChange() {
         samplerLoaded = false
+        tapOutput()             // the new output may run at another rate
         guard isPlaying, !isPaused else { return }
         if countdown != nil {               // the countdown starts the music itself
             if !ensureEngineRunning() { stop() }
@@ -391,17 +417,16 @@ final class PlaybackEngine {
     }
 
     /// Starts at `matra`, counted from the first cell, or at the beginning.
-    func play(_ composition: Composition, withCountdown: Bool = true, loops: Bool = false, from matra: Int = 0) {
+    func play(_ composition: Composition, withCountdown: Bool = true, countsInTime: Bool = false, from matra: Int = 0) {
         stop()
         activeComposition = composition
-        self.loops = loops
+        self.countsInTime = countsInTime
         scoreBPM = Self.parseBPM(composition.bpm) ?? Self.defaultBPM
         compiled = Self.compile(
             composition: composition,
             bpm: effectiveBPM,
             tonic: tonicMidi,
-            beat: beat,
-            loops: loops
+            beat: beat
         )
         guard compiled.totalDuration > 0 else { return }
         guard ensureEngineRunning() else { return }
@@ -442,8 +467,7 @@ final class PlaybackEngine {
             composition: comp,
             bpm: effectiveBPM,
             tonic: tonicMidi,
-            beat: beat,
-            loops: loops
+            beat: beat
         )
         guard ensureEngineRunning() else { return }
         isPaused = false
@@ -451,25 +475,24 @@ final class PlaybackEngine {
         startScheduler(from: pausedOffset)
     }
 
-    func togglePause(composition: Composition, loops: Bool = false) {
+    func togglePause(composition: Composition) {
         if countdown != nil || isPlaying {
             pause()
         } else if isPaused {
             resume()
         } else {
-            play(composition, withCountdown: true, loops: loops)
+            play(composition, withCountdown: true)
         }
     }
 
-    func restart(_ composition: Composition, loops: Bool = false) {
-        play(composition, withCountdown: true, loops: loops)
+    func restart(_ composition: Composition) {
+        play(composition, withCountdown: true)
     }
 
     /// Plays on from a cell, also when the notation has already played to its end.
-    func seek(_ composition: Composition, stepIndex: Int, cell: Int, loops: Bool = false) {
+    func seek(_ composition: Composition, stepIndex: Int, cell: Int) {
         if activeComposition == nil {
             activeComposition = composition
-            self.loops = loops
             scoreBPM = Self.parseBPM(composition.bpm) ?? Self.defaultBPM
         }
         guard let comp = activeComposition else { return }
@@ -478,8 +501,7 @@ final class PlaybackEngine {
             composition: comp,
             bpm: effectiveBPM,
             tonic: tonicMidi,
-            beat: beat,
-            loops: loops
+            beat: beat
         )
         guard let targetTime = compiled.timeFor(stepIndex: stepIndex, cell: cell, now: now) else { return }
         countdownTask?.cancel()
@@ -526,8 +548,7 @@ final class PlaybackEngine {
             composition: comp,
             bpm: effectiveBPM,
             tonic: tonicMidi,
-            beat: beat,
-            loops: loops
+            beat: beat
         )
         if playingNow {
             cancelScheduler()
@@ -548,8 +569,7 @@ final class PlaybackEngine {
             composition: comp,
             bpm: newBPM,
             tonic: tonicMidi,
-            beat: beat,
-            loops: loops
+            beat: beat
         )
         pausedOffset = min(newOffset, compiled.totalDuration)
         if playingNow {
@@ -566,8 +586,8 @@ final class PlaybackEngine {
         let player = metronomePlayer
         let bufs = metronomeBuffers
         let useMetro = beat != .off
-        // Riyaz counts in at its own tempo, so that sam falls where the fourth count would.
-        let count: Duration = loops ? .seconds(60 / effectiveBPM) : .milliseconds(700)
+        // So that sam falls where the fourth count would.
+        let count: Duration = countsInTime ? .seconds(60 / effectiveBPM) : .milliseconds(700)
         countdownTask = Task { @MainActor [weak self] in
             guard let self else { return }
             for n in [3, 2, 1] {
@@ -592,14 +612,14 @@ final class PlaybackEngine {
     }
 
     private func currentPlaybackOffset() -> Double {
-        let offset = playbackStartOffset + max(0, playbackStartHostTime.secondsAgo)
-        return loops ? offset.truncatingRemainder(dividingBy: compiled.totalDuration) : offset
+        playbackStartOffset + max(0, playbackStartHostTime.secondsAgo)
     }
 
     private func cancelScheduler() {
         schedulerGeneration &+= 1
         let timer = activeTimer
         activeTimer = nil
+        onStretch?(nil)
         midiQueue.async {
             timer?.cancel()
         }
@@ -638,6 +658,8 @@ final class PlaybackEngine {
         let startHost = DispatchTime.now() + Self.quiet + 0.005
         playbackStartHostTime = startHost
         playbackStartOffset = offset
+        onStretch?(Stretch(heardAt: AVAudioTime.seconds(forHostTime: startHost.rawValue) + engine.outputNode.presentationLatency,
+                           matra: offset * effectiveBPM / 60, bpm: effectiveBPM))
 
         let sitar = sitarSampler
         let dayan = dayanSampler
@@ -658,8 +680,8 @@ final class PlaybackEngine {
                 sounds.append((event.time, event.action))
             }
         }
-        var soundCursor = EventCursor(sounds, duration: timeline.totalDuration, loops: loops, from: offset)
-        var highlightCursor = EventCursor(highlights, duration: timeline.totalDuration, loops: loops, from: offset)
+        var soundCursor = EventCursor(sounds, duration: timeline.totalDuration, from: offset)
+        var highlightCursor = EventCursor(highlights, duration: timeline.totalDuration, from: offset)
 
         midiQueue.async { [weak self] in
             for pitch in midNotes {
@@ -741,6 +763,7 @@ final class PlaybackEngine {
 
     private func finishPlayback() {
         activeTimer = nil
+        onStretch?(nil)
         silenceAllNotes()
         drone.stop()
         if metronomePlayer.isPlaying {
@@ -753,6 +776,7 @@ final class PlaybackEngine {
         currentStep = nil
         pausedOffset = 0
         activeComposition = nil
+        onFinish?()
     }
 
     // MARK: - Timeline Compilation
@@ -807,8 +831,7 @@ final class PlaybackEngine {
         composition: Composition,
         bpm: Double,
         tonic: Int,
-        beat: Beat,
-        loops: Bool = false
+        beat: Beat
     ) -> CompiledTimeline {
         let beatDur = 60.0 / max(1, bpm)
         let units = composition.performanceUnits()
@@ -881,10 +904,6 @@ final class PlaybackEngine {
                 cursorTime += beatDur
                 matra += 1
             }
-        }
-
-        if loops {      // the hands damp the last bol as they play sam again
-            events.append(ScheduledEvent(time: cursorTime, order: 0, action: .tabla([], damping: ringing)))
         }
 
         // Convert note spans to noteOn/noteOff with a 20ms re-articulation gap before repeated pitches.

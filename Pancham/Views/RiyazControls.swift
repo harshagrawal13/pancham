@@ -1,11 +1,13 @@
 import SwiftUI
 
-/// The bar under the alankars: play them, and set its tempo, Sa and the volume of each sound.
+/// The bar under the alankars: play them, finish the session, and set its tempo, Sa and the volume of each sound.
 struct AlankarControls: View {
     @Bindable var playback: PlaybackEngine
     @Binding var sa: Int
     let onPlay: () -> Void
     let onRestart: () -> Void
+    /// Nil before a session has begun.
+    let onFinish: (() -> Void)?
 
     var body: some View {
         let isRunning = playback.isPlaying || playback.countdown != nil
@@ -24,6 +26,15 @@ struct AlankarControls: View {
             .buttonStyle(.plain)
             .help("Start this alankar again")
             .accessibilityLabel("Start this alankar again")
+
+            if let onFinish {
+                Button("Finish", action: onFinish)
+                    .buttonStyle(.plain)
+                    .font(Theme.ui(14, weight: .medium))
+                    .foregroundStyle(Theme.accent)
+                    .frame(height: 36)
+                    .help("End the session and see how it went")
+            }
 
             Labelled("Tempo") { TempoControl(playback: playback) }
             Labelled("Sa") { SaControl(sa: $sa) }
