@@ -24,7 +24,7 @@ struct PanchamLogo: View {
             p.addCurve(to: CGPoint(x: 248, y: 345), control1: CGPoint(x: 272, y: 340), control2: CGPoint(x: 260, y: 345))
             p.addCurve(to: CGPoint(x: 205, y: 325), control1: CGPoint(x: 233, y: 345), control2: CGPoint(x: 218, y: 335))
             p.addCurve(to: CGPoint(x: 192, y: 295), control1: CGPoint(x: 196, y: 317), control2: CGPoint(x: 192, y: 307))
-            for (x, y) in [(192, 220.5), (166, 220.5), (152, 203)] { p.addLine(to: CGPoint(x: x, y: y)) }
+            for (x, y) in [(192.0, 220.5), (166.0, 220.5), (152.0, 203.0)] { p.addLine(to: CGPoint(x: x, y: y)) }
             p.closeSubpath()
             // The space inside the letter
             p.move(to: CGPoint(x: 214, y: 220.5))

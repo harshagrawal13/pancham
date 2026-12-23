@@ -6,7 +6,7 @@ enum SoundSource {
     case riyaz(RiyazSession)
     case nothing
 
-    var isTanpura: Bool {
+    @MainActor var isTanpura: Bool {
         if case .riyaz(let session) = self { return session.page == .tanpura }
         return false
     }
