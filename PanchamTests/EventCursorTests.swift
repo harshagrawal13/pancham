@@ -23,4 +23,15 @@ final class EventCursorTests: XCTestCase {
         XCTAssertEqual(heard.map(\.0), ["two", "end"])
         XCTAssertTrue(cursor.isFinished(at: 1.7))
     }
+
+    func testStartingAtAnEventIncludesItDespiteRounding() {
+        let beat = 60.0 / 70
+        let accumulated = (0..<100).reduce(into: [0.0]) { times, _ in times.append(times.last! + beat) }
+        for matra in 0..<100 {
+            var cursor = EventCursor(accumulated.enumerated().map { (time: $1, action: $0) }, duration: 1000, loops: false, from: Double(matra) * beat)
+            var first: Int?
+            cursor.advance(to: 0.001) { action, _ in first = first ?? action }
+            XCTAssertEqual(first, matra)
+        }
+    }
 }

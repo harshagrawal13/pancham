@@ -16,7 +16,8 @@ struct EventCursor<Action> {
         self.events = events
         self.duration = duration
         self.loops = loops && duration > 0
-        index = events.firstIndex { $0.time >= offset } ?? events.count
+        // An event at the offset itself counts, whichever way the two were rounded.
+        index = events.firstIndex { $0.time >= offset - 1e-6 } ?? events.count
         roundStart = -offset
     }
 

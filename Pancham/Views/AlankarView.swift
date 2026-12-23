@@ -1,136 +1,40 @@
 import SwiftUI
 
-/// Practises the alankars one after another, showing only the one being sung.
+/// The alankar being sung, the beat under it, and the one that follows.
 struct AlankarView: View {
-    let playback: PlaybackEngine
-
-    @State private var composition = Alankar.composition()
-    /// The tempo last practised at.
-    @AppStorage("riyazBPM") private var bpm = Double(Alankar.bpm)
-    @State private var notationTempo: Double?
-
-    private static let matras = TaalID.teentaal.matras
-
+    let index: Int
     /// The matra being played, counted from the start of the practice. Nil before anything is.
-    private var matra: Int? {
-        guard let row = playback.currentStep, let cell = playback.current?.cell else { return nil }
-        return row * Self.matras + cell
-    }
-
-    var body: some View {
-        let index = Alankar.index(atMatra: matra ?? 0)
-        let alankar = Alankar.all[index]
-        let start = Alankar.starts[index]
-
-        ZStack {
-            VStack(spacing: 0) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(alankar.direction.rawValue.capitalized)
-                            .font(Theme.display(26, weight: .medium))
-                            .foregroundStyle(Theme.ink)
-                        Text("\(alankar.length) notes at a time")
-                            .font(Theme.ui(12))
-                            .foregroundStyle(Theme.muted)
-                    }
-                    Spacer()
-                    TransportControls(composition: composition, playback: playback, loops: true)
-                }
-                .padding(.horizontal, 28)
-                .padding(.vertical, 12)
-                .background(Theme.paper)
-                Rectangle().fill(Theme.ruleFaint).frame(height: 1)
-
-                if let error = playback.audioError {
-                    Text(error)
-                        .font(Theme.ui(12))
-                        .foregroundStyle(Theme.danger)
-                        .padding(.vertical, 8)
-                        .frame(maxWidth: .infinity)
-                        .background(Theme.danger.opacity(0.08))
-                }
-
-                AlankarPicker(selected: index) { play(from: Alankar.starts[$0]) }
-                    .padding(.top, 18)
-
-                PhraseStaircase(alankar: alankar, beat: matra.map { $0 - start }) { play(from: start + $0) }
-                    .frame(maxWidth: 860, maxHeight: .infinity)
-                    .padding(.horizontal, 44)
-                    .padding(.vertical, 18)
-
-                TeentaalStrip(matra: matra.map { $0 % Self.matras })
-                    .frame(maxWidth: 860)
-                    .padding(.horizontal, 44)
-                    .padding(.bottom, 22)
-            }
-
-            CountdownOverlay(playback: playback)
-        }
-        .focusable()
-        .focusEffectDisabled()
-        .onKeyPress(.space) {
-            playback.togglePause(composition: composition, loops: true)
-            return .handled
-        }
-        .onAppear {
-            notationTempo = playback.tempoOverride
-            playback.tempoOverride = bpm == Double(Alankar.bpm) ? nil : bpm
-            playback.cue(composition)
-        }
-        .onChange(of: playback.tempoOverride) { _, tempo in
-            bpm = tempo ?? Double(Alankar.bpm)
-        }
-        .onDisappear {
-            playback.stop()
-            playback.tempoOverride = notationTempo
-        }
-    }
-
-    private func play(from matra: Int) {
-        let (row, cell) = matra.quotientAndRemainder(dividingBy: Self.matras)
-        playback.seek(composition, stepIndex: row, cell: cell, loops: true)
-    }
-}
-
-/// The whole practice in order, named by how many notes each phrase has.
-private struct AlankarPicker: View {
-    let selected: Int
+    let matra: Int?
+    let countdown: Int?
+    let error: String?
     let onSelect: (Int) -> Void
 
     var body: some View {
-        HStack(spacing: 28) {
-            ForEach(Alankar.Direction.allCases, id: \.self) { direction in
-                HStack(spacing: 10) {
-                    Text(direction.rawValue.capitalized)
-                        .font(Theme.ui(12, weight: .medium))
-                        .foregroundStyle(Alankar.all[selected].direction == direction ? Theme.ink : Theme.muted)
-                    HStack(spacing: 4) {
-                        ForEach(Alankar.all.indices.filter { Alankar.all[$0].direction == direction }, id: \.self) { index in
-                            choice(index)
-                        }
+        let alankar = Alankar.all[index]
+        let next = Alankar.all[(index + 1) % Alankar.all.count]
+        let start = Alankar.starts[index]
+
+        VStack(alignment: .leading, spacing: 18) {
+            StageTitle(title: "\(alankar.direction.rawValue.capitalized): \(alankar.opening)",
+                       detail: "Next: \(next.direction == alankar.direction ? "" : "\(next.direction.rawValue), ")\(next.opening)")
+
+            if let error {
+                AudioErrorBanner(message: error)
+            }
+
+            PhraseStaircase(alankar: alankar, beat: matra.map { $0 - start }) { onSelect(start + $0) }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .opacity(countdown == nil ? 1 : 0.35)
+                .overlay {
+                    if let countdown {
+                        Text("\(countdown)")
+                            .font(Theme.display(120, weight: .medium))
+                            .foregroundStyle(Theme.accent)
                     }
                 }
-            }
-        }
-    }
 
-    private func choice(_ index: Int) -> some View {
-        let isSelected = index == selected
-        let alankar = Alankar.all[index]
-        let name = "\(alankar.direction.rawValue.capitalized), \(alankar.length) notes at a time"
-        return Button { onSelect(index) } label: {
-            Text("\(alankar.length)")
-                .font(Theme.ui(13, weight: isSelected ? .semibold : .regular))
-                .foregroundStyle(isSelected ? Theme.paper : Theme.ink)
-                .frame(width: 32, height: 28)
-                .background(isSelected ? Theme.accent : Theme.paper, in: RoundedRectangle(cornerRadius: 5))
-                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(isSelected ? Theme.accent : Theme.ruleFaint, lineWidth: 1))
-                .contentShape(Rectangle())
+            TeentaalStrip(matra: matra.map { $0 % TaalID.teentaal.matras })
         }
-        .buttonStyle(.plain)
-        .help(name)
-        .accessibilityLabel(name)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

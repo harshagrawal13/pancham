@@ -390,7 +390,8 @@ final class PlaybackEngine {
         scoreBPM = Self.parseBPM(composition.bpm) ?? Self.defaultBPM
     }
 
-    func play(_ composition: Composition, withCountdown: Bool = true, loops: Bool = false) {
+    /// Starts at `matra`, counted from the first cell, or at the beginning.
+    func play(_ composition: Composition, withCountdown: Bool = true, loops: Bool = false, from matra: Int = 0) {
         stop()
         activeComposition = composition
         self.loops = loops
@@ -405,14 +406,14 @@ final class PlaybackEngine {
         guard compiled.totalDuration > 0 else { return }
         guard ensureEngineRunning() else { return }
 
-        pausedOffset = 0
+        pausedOffset = Double(matra) * 60 / effectiveBPM
         isPaused = false
         isPlaying = true
 
         if withCountdown {
-            startCountdown(from: 0)
+            startCountdown()
         } else {
-            startScheduler(from: 0)
+            startScheduler(from: pausedOffset)
         }
     }
 
@@ -560,7 +561,7 @@ final class PlaybackEngine {
 
     // MARK: - Countdown & Dedicated Background Scheduler
 
-    private func startCountdown(from offset: Double) {
+    private func startCountdown() {
         countdownTask?.cancel()
         let player = metronomePlayer
         let bufs = metronomeBuffers
@@ -586,7 +587,7 @@ final class PlaybackEngine {
                 }
             }
             self.countdown = nil
-            self.startScheduler(from: offset)
+            self.startScheduler(from: self.pausedOffset)
         }
     }
 
@@ -645,7 +646,7 @@ final class PlaybackEngine {
         let clickBuffers = metronomeBuffers
 
         let midNotes: [UInt8] = timeline.spans
-            .filter { $0.start < offset && offset < $0.end }
+            .filter { $0.start < offset - 1e-6 && offset < $0.end }
             .map(\.pitch)
 
         var sounds: [EventCursor<ScheduledAction>.Event] = []

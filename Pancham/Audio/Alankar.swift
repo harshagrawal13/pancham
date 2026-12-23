@@ -23,6 +23,12 @@ struct Alankar: Identifiable, Hashable, Sendable {
 
     var id: Self { self }
 
+    /// The first phrase as it is said, as in "Sa Re Ga".
+    var opening: String {
+        let names = ["Sa", "Re", "Ga", "Ma", "Pa", "Dha", "Ni", "Sa"]
+        return (direction == .aaroh ? names : names.reversed()).prefix(length).joined(separator: " ")
+    }
+
     private var scale: [String] {
         direction == .aaroh ? Self.saptak : Self.saptak.reversed()
     }

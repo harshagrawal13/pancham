@@ -18,6 +18,11 @@ final class AlankarTests: XCTestCase {
         XCTAssertEqual(Alankar.all.map(\.length), Array(2...8) + Array(2...8))
     }
 
+    func testTheOpeningIsSpelledOut() {
+        XCTAssertEqual(Alankar(direction: .aaroh, length: 3).opening, "Sa Re Ga")
+        XCTAssertEqual(Alankar(direction: .avroh, length: 4).opening, "Sa Ni Dha Pa")
+    }
+
     func testEveryAlankarOpensWithSaOnTheFirstBeatOfAGroupOfFour() {
         let notes = Alankar.all.flatMap(\.beats)
         for (alankar, start) in zip(Alankar.all, Alankar.starts) {
