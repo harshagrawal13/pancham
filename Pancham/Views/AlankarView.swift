@@ -8,6 +8,8 @@ struct AlankarView: View {
     let matra: Int?
     let countdown: Int?
     let error: String?
+    /// Whether the session is being heard. Nil before one begins.
+    let listening: String?
     let onPass: (Int) -> Void
     let onMatra: (Int) -> Void
 
@@ -17,7 +19,15 @@ struct AlankarView: View {
 
         VStack(alignment: .leading, spacing: 16) {
             StageTitle(title: "Alankar \(pass.alankar + 1)", detail: Alankar.all[pass.alankar].name)
-            PartPicker(pass: pass, onSelect: onPass)
+            HStack(spacing: 24) {
+                PartPicker(pass: pass, onSelect: onPass)
+                Spacer(minLength: 0)
+                if let listening {
+                    Text(listening)
+                        .font(Theme.ui(12))
+                        .foregroundStyle(Theme.muted)
+                }
+            }
 
             if let error {
                 AudioErrorBanner(message: error)

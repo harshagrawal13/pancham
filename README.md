@@ -10,6 +10,7 @@ A native macOS app for writing Hindustani classical music notations in the Bhatk
 - Notations open in a clean reading view; Edit (⌘R) opens the page for changes and Done closes it again. A new notation starts in editing.
 - Play (⇧⌘P) follows the notation beat by beat, with the tempo beside the pause button; click any beat to play from there. The melody is a sitar, with tabla and tanpura behind it.
 - Riyaz (⇧⌘T) is one practice screen: twelve alankars on the left, which follow one another in Teentaal (each as aaroh and avroh in swar, then again in aakar), the notes to sing in the middle, and the sound along the bottom. The tanpura with a vocal tuner is the first item in the list.
+- Every riyaz session is graded: when it ends, or you press Finish, you get a breakdown of your arrivals (going straight to a swar, not sliding or searching), holding and consistency, the moves to clean up and what to practise next. A session opens at the last one's tempo, and a good grade offers a slightly faster one. Your singing is never saved.
 - Hindustan Editorial visual design — cream paper, aubergine ink, EB Garamond + Noto Serif Devanagari + IBM Plex Sans (all bundled).
 
 ## Running it
