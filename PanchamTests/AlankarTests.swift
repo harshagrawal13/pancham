@@ -21,23 +21,25 @@ final class AlankarTests: XCTestCase {
     func testEveryAlankarOpensWithSaOnTheFirstBeatOfAGroupOfFour() {
         let notes = Alankar.all.flatMap(\.beats)
         for (alankar, start) in zip(Alankar.all, Alankar.starts) {
-            XCTAssertTrue(start.isMultiple(of: 4), alankar.opening)
+            XCTAssertTrue(start.isMultiple(of: 4))
             XCTAssertEqual(notes[start], alankar.direction == .aaroh ? "S" : "^S")
             let sung = alankar.beats.prefix { !$0.isEmpty }
-            XCTAssertEqual(sung.count, alankar.length * (9 - alankar.length), "no rest inside \(alankar.opening)")
+            XCTAssertEqual(sung.count, alankar.length * (9 - alankar.length), "no rest inside a run")
             XCTAssertLessThan(alankar.beats.count - sung.count, 4)
         }
         XCTAssertTrue(notes.count.isMultiple(of: 16), "the repeat starts on sam")
     }
 
-    func testTheNotationHoldsOneNotePerMatraAndMarksStartsAndRests() {
+    func testTheNotationHoldsOneNotePerMatra() {
         let composition = Alankar.composition()
-        let lines = composition.sections[0].lines
-        let notes = Alankar.all.flatMap(\.beats)
         XCTAssertEqual(composition.taal, .teentaal)
-        XCTAssertEqual(lines.filter { $0.type == .notation }.flatMap(\.cellTexts), notes)
-        let words = lines.filter { $0.type == .lyric }.flatMap(\.cellTexts)
-        XCTAssertEqual(words.indices.filter { words[$0] == "rest" }, notes.indices.filter { notes[$0].isEmpty })
-        XCTAssertEqual(words.indices.filter { ["aaroh", "avroh"].contains(words[$0]) }, Alankar.starts)
+        XCTAssertEqual(composition.sections.flatMap(\.lines).flatMap(\.cellTexts), Alankar.all.flatMap(\.beats))
+    }
+
+    func testAMatraBelongsToTheAlankarThatCoversIt() {
+        for (index, start) in Alankar.starts.enumerated() {
+            XCTAssertEqual(Alankar.index(atMatra: start), index)
+            XCTAssertEqual(Alankar.index(atMatra: start + Alankar.all[index].beats.count - 1), index)
+        }
     }
 }

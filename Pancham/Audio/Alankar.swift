@@ -27,15 +27,15 @@ struct Alankar: Identifiable, Hashable, Sendable {
         direction == .aaroh ? Self.saptak : Self.saptak.reversed()
     }
 
-    /// The first phrase, as in "S R G".
-    var opening: String {
-        scale.prefix(length).joined(separator: " ").replacingOccurrences(of: "^S", with: "S\u{307}")
+    /// Its phrases, in order.
+    var phrases: [[String]] {
+        let scale = scale
+        return (0...(scale.count - length)).map { Array(scale[$0..<($0 + length)]) }
     }
 
     /// One note per matra. Empty strings are rests.
     var beats: [String] {
-        let scale = scale
-        var beats = (0...(scale.count - length)).flatMap { scale[$0..<($0 + length)] }
+        var beats = phrases.flatMap { $0 }
         while !beats.count.isMultiple(of: 4) { beats.append("") }
         return beats
     }
@@ -45,19 +45,18 @@ struct Alankar: Identifiable, Hashable, Sendable {
         all[..<index].reduce(0) { $0 + $1.beats.count }
     }
 
-    /// The whole practice as one notation, with the words under the notes marking each start and the rests. It
-    /// fills whole cycles of Teentaal, so it can repeat from sam.
+    /// The alankar in `all` that a matra of the whole practice belongs to.
+    static func index(atMatra matra: Int) -> Int {
+        starts.lastIndex { $0 <= matra } ?? 0
+    }
+
+    /// The whole practice as one notation. It fills whole cycles of Teentaal, so it can repeat from sam.
     static func composition() -> Composition {
         let taal = TaalID.teentaal
         let notes = all.flatMap(\.beats)
-        var words = notes.map { $0.isEmpty ? "rest" : "" }
-        for (alankar, start) in zip(all, starts) { words[start] = alankar.direction.rawValue }
-        let lines = stride(from: 0, to: notes.count, by: taal.matras).flatMap { start in
-            let row = start..<(start + taal.matras)
-            return [Line(cells: Array(notes[row])), Line(type: .lyric, cells: Array(words[row]))]
+        let lines = stride(from: 0, to: notes.count, by: taal.matras).map { start in
+            Line(cells: Array(notes[start..<(start + taal.matras)]))
         }
-        return Composition(title: "Alankars", taal: taal, bpm: "\(bpm)", sections: [
-            CompositionSection(name: "Every aaroh, then every avroh", lines: lines),
-        ])
+        return Composition(title: "Alankars", taal: taal, bpm: "\(bpm)", sections: [CompositionSection(name: "", lines: lines)])
     }
 }

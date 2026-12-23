@@ -9,7 +9,7 @@ A native macOS app for writing Hindustani classical music notations in the Bhatk
 - Title, raga, taal, laya, and BPM metadata.
 - Notations open in a clean reading view; Edit (⌘R) opens the page for changes and Done closes it again. A new notation starts in editing.
 - Play (⇧⌘P) follows the notation beat by beat, with the tempo beside the pause button; click any beat to play from there. The melody is a sitar, with tabla and tanpura behind it.
-- Riyaz (⇧⌘T) plays alankars in Teentaal, every aaroh and then every avroh, and repeats until paused. It also has the tanpura with a vocal tuner.
+- Riyaz (⇧⌘T) plays alankars in Teentaal, every aaroh and then every avroh, one on screen at a time, and repeats until paused. It also has the tanpura with a vocal tuner.
 - Hindustan Editorial visual design — cream paper, aubergine ink, EB Garamond + Noto Serif Devanagari + IBM Plex Sans (all bundled).
 
 ## Running it

@@ -180,7 +180,7 @@ final class PlaybackEngine {
     @ObservationIgnored private var activeComposition: Composition?
     /// Riyaz: the piece starts again from sam, in time, until it is stopped.
     @ObservationIgnored private var loops = false
-    @ObservationIgnored private var scoreBPM: Double = PlaybackEngine.defaultBPM
+    private var scoreBPM: Double = PlaybackEngine.defaultBPM
     @ObservationIgnored private var compiled = CompiledTimeline()
     @ObservationIgnored private var playbackStartHostTime: DispatchTime = .now()
     @ObservationIgnored private var playbackStartOffset: Double = 0
