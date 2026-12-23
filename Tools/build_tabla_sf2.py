@@ -7,7 +7,7 @@ corrected to exactly C#4, so that the app can tune them to any Sa.
 """
 import array, hashlib, math, os, subprocess, sys, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_vsco_sf2 import CACHE, build_sf2
+from sf2 import CACHE, build_sf2
 
 RAW = "https://raw.githubusercontent.com/sonic-pi-net/sonic-pi/99d0d887cb5fc4b6f9fd620ca329780831b43113/etc/samples/"
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),

@@ -1,52 +1,33 @@
 import SwiftUI
 
-/// Riyaz practice screen with continuous tanpura drone and isolated 60fps vocal pitch tuner.
-/// Static controls and the 25-rung ladder never re-render on 20 Hz pitch updates.
+/// The tuner half of the riyaz screen: a 60fps vocal pitch tuner over the tanpura, whose controls are in the bar
+/// below. The 25-rung ladder never re-renders on 20 Hz pitch updates.
 struct TanpuraView: View {
-    @Bindable var tuner: TunerEngine
-    let onClose: () -> Void
+    let tuner: TunerEngine
 
     var body: some View {
-        ZStack {
-            Theme.canvas.ignoresSafeArea()
+        VStack(alignment: .leading, spacing: 18) {
+            StageTitle(title: "Tanpura and tuner",
+                       detail: "Hold a note to see how close it is. Headphones keep the tanpura out of the microphone.")
 
-            VStack(spacing: 0) {
-                headerBar
-                Rectangle().fill(Theme.ruleFaint).frame(height: 1)
+            if let error = tuner.audioError {
+                AudioErrorBanner(message: error)
+            }
+            if tuner.micPermission == .denied {
+                micDeniedBanner
+            }
 
-                if let err = tuner.audioError {
-                    Text(err)
-                        .font(Theme.ui(12))
-                        .foregroundStyle(Theme.danger)
-                        .padding(.vertical, 8)
-                        .frame(maxWidth: .infinity)
-                        .background(Theme.danger.opacity(0.08))
-                }
+            HStack(alignment: .top, spacing: 24) {
+                ladderPanel
+                    .frame(minWidth: 280, maxWidth: 360)
 
-                if tuner.micPermission == .denied {
-                    micDeniedBanner
-                }
-
-                HStack(spacing: 24) {
-                    // Left: 2-octave swara ladder with isolated live pitch overlay
-                    ladderPanel
-                        .frame(minWidth: 320, maxWidth: 420)
-
-                    // Right: Drone controls, live readout, target hold, and riyaz session summary
-                    VStack(alignment: .leading, spacing: 18) {
-                        droneControlCard
-                        LivePitchReadoutCard(live: tuner.live, targetSemitone: tuner.targetSemitone)
-                        if let summary = tuner.lastSummary {
-                            RiyazSummaryCard(summary: summary) {
-                                tuner.startSession()
-                            }
-                        } else {
-                            Spacer(minLength: 0)
-                        }
+                VStack(alignment: .leading, spacing: 18) {
+                    LivePitchReadoutCard(live: tuner.live, targetSemitone: tuner.targetSemitone)
+                    if let summary = tuner.lastSummary {
+                        RiyazSummaryCard(summary: summary)
                     }
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
-                .padding(24)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
         }
         .onAppear {
@@ -57,59 +38,6 @@ struct TanpuraView: View {
         }
     }
 
-    // MARK: - Header (Static — Zero 20 Hz Invalidation)
-
-    private var headerBar: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Tanpura & Vocal Tuner")
-                    .font(Theme.display(22, weight: .medium))
-                    .foregroundStyle(Theme.ink)
-                Text("Use headphones so the tanpura drone doesn't bleed into the microphone.")
-                    .font(Theme.ui(11))
-                    .foregroundStyle(Theme.muted)
-            }
-
-            Spacer()
-
-            Button {
-                if tuner.sessionActive {
-                    tuner.endSession()
-                } else {
-                    tuner.startSession()
-                }
-            } label: {
-                Label(
-                    tuner.sessionActive ? "End Riyaz Session" : "Start Riyaz Session",
-                    systemImage: tuner.sessionActive ? "stop.circle.fill" : "record.circle"
-                )
-                .font(Theme.ui(12, weight: .medium))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(tuner.sessionActive ? Theme.danger : Theme.accent)
-                .foregroundStyle(Theme.paper)
-                .clipShape(RoundedRectangle(cornerRadius: 5))
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                tuner.end()
-                onClose()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.muted)
-                    .padding(7)
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.escape, modifiers: [])
-            .help("Close (Esc)")
-        }
-        .padding(.horizontal, 28)
-        .padding(.vertical, 14)
-        .background(Theme.paper)
-    }
-
     private var micDeniedBanner: some View {
         HStack(spacing: 10) {
             Image(systemName: "mic.slash.fill").foregroundStyle(Theme.danger)
@@ -118,9 +46,8 @@ struct TanpuraView: View {
                 .foregroundStyle(Theme.ink)
             Spacer()
         }
-        .padding(.horizontal, 28)
-        .padding(.vertical, 10)
-        .background(Theme.danger.opacity(0.10))
+        .padding(12)
+        .background(Theme.danger.opacity(0.10), in: RoundedRectangle(cornerRadius: 6))
     }
 
     // MARK: - Ladder Panel (Static Rungs + Isolated Live Pitch Line)
@@ -190,7 +117,7 @@ struct TanpuraView: View {
                     }
 
                     // Isolated 20 Hz live pitch indicator overlay
-                    LivePitchLineOverlay(live: tuner.live, height: geo.size.height, rowHeight: rowHeight)
+                    LivePitchLineOverlay(live: tuner.live, width: geo.size.width, height: geo.size.height, rowHeight: rowHeight)
                         .allowsHitTesting(false)
                 }
             }
@@ -199,70 +126,13 @@ struct TanpuraView: View {
             .overlay(Rectangle().strokeBorder(Theme.ruleFaint, lineWidth: 1))
         }
     }
-
-    // MARK: - Drone Control Card (Static)
-
-    private var droneControlCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("TANPURA DRONE")
-                    .font(Theme.ui(10, weight: .medium))
-                    .tracking(2.0)
-                    .foregroundStyle(Theme.muted)
-                Spacer()
-                Toggle("Drone", isOn: $tuner.droneOn)
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .labelsHidden()
-            }
-
-            HStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(tuner.saNoteName) · \(tuner.saHarmoniumKey)")
-                        .font(Theme.display(20, weight: .medium))
-                        .foregroundStyle(Theme.ink)
-                    Text(String(format: "Sa = %.1f Hz", tuner.saHz))
-                        .font(Theme.mono(11))
-                        .foregroundStyle(Theme.muted)
-                }
-
-                Spacer()
-
-                Stepper("", value: $tuner.tonicMidi, in: TunerEngine.saRange)
-                    .labelsHidden()
-
-                Picker("Top string", selection: $tuner.topString) {
-                    ForEach(TanpuraTuning.FirstString.allCases) { s in
-                        Text(s.rawValue).tag(s)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 132)
-            }
-
-            HStack(spacing: 10) {
-                Image(systemName: "speaker.wave.2")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.muted)
-                Slider(value: $tuner.droneVolume, in: 0...1)
-                    .disabled(!tuner.droneOn)
-                Text("\(Int(tuner.droneVolume * 100))%")
-                    .font(Theme.mono(11))
-                    .foregroundStyle(Theme.muted)
-                    .frame(width: 34, alignment: .trailing)
-            }
-        }
-        .padding(18)
-        .background(Theme.paper)
-        .overlay(Rectangle().strokeBorder(Theme.ruleFaint, lineWidth: 1))
-    }
 }
 
 // MARK: - Isolated 20 Hz Pitch Visuals
 
 private struct LivePitchLineOverlay: View {
     let live: TunerTelemetry
+    let width: CGFloat
     let height: CGFloat
     let rowHeight: CGFloat
 
@@ -281,7 +151,7 @@ private struct LivePitchLineOverlay: View {
                     .frame(width: 9, height: 9)
                     .offset(x: 68)
             }
-            .position(x: 190, y: min(max(4, y), height - 4))
+            .position(x: width / 2, y: min(max(4, y), height - 4))
             .animation(.linear(duration: 0.045), value: y)
         }
     }
@@ -402,7 +272,6 @@ private struct LivePitchReadoutCard: View {
 
 private struct RiyazSummaryCard: View {
     let summary: RiyazSummary
-    let onStartNew: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {

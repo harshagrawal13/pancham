@@ -201,7 +201,7 @@ struct NowPlayingView: View {
 
             // Transport controls
             HStack(spacing: 8) {
-                tempoControl
+                TempoControl(playback: playback)
 
                 Button {
                     playback.togglePause(composition: composition)
@@ -264,41 +264,6 @@ struct NowPlayingView: View {
         .padding(.horizontal, 28)
         .padding(.vertical, 14)
         .background(Theme.paper)
-    }
-
-    /// − and + move the tempo by 5; the number goes back to the notation's own tempo.
-    private var tempoControl: some View {
-        HStack(spacing: 2) {
-            tempoStep("minus", by: -5, help: "Slower")
-            Button {
-                playback.tempoOverride = nil
-            } label: {
-                Text("\(Int(playback.effectiveBPM)) BPM")
-                    .font(Theme.mono(12))
-                    .foregroundStyle(playback.tempoOverride == nil ? Theme.ink : Theme.accent)
-                    .frame(width: 62)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .allowsHitTesting(playback.tempoOverride != nil)
-            .help(playback.tempoOverride == nil ? "Tempo" : "Back to the written tempo")
-            tempoStep("plus", by: 5, help: "Faster")
-        }
-        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.ruleFaint, lineWidth: 1))
-    }
-
-    private func tempoStep(_ symbol: String, by delta: Double, help: String) -> some View {
-        Button {
-            playback.tempoOverride = min(PlaybackEngine.maxBPM, max(PlaybackEngine.minBPM, playback.effectiveBPM + delta))
-        } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Theme.ink)
-                .frame(width: 26, height: 27)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(help)
     }
 
     private var stickyTaalHeader: some View {
@@ -365,19 +330,6 @@ struct NowPlayingView: View {
                 .tracking(2.0)
                 .foregroundStyle(Theme.muted)
 
-            // Instrument
-            HStack {
-                Text("Voice").font(Theme.ui(12)).foregroundStyle(Theme.ink)
-                Spacer()
-                Picker("", selection: $playback.instrument) {
-                    ForEach(PlaybackEngine.Instrument.allCases) { inst in
-                        Text(inst.displayName).tag(inst)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 150)
-            }
-
             // Sa (Scale)
             HStack {
                 Text("Sa").font(Theme.ui(12)).foregroundStyle(Theme.ink)
@@ -395,10 +347,9 @@ struct NowPlayingView: View {
 
             Divider()
 
-            // Melody volume
             HStack {
-                Text("Melody").font(Theme.ui(12)).frame(width: 56, alignment: .leading)
-                Slider(value: $playback.instrumentVolume, in: 0...1)
+                Text("Sitar").font(Theme.ui(12)).frame(width: 56, alignment: .leading)
+                Slider(value: $playback.sitarVolume, in: 0...1)
             }
 
             // Tanpura on/off and its volume
@@ -510,7 +461,7 @@ private struct KaraokeRowView: View {
     @ViewBuilder
     private func precomputedSwaras(_ tokens: [SwaraToken], size: CGFloat, color: Color) -> some View {
         if tokens.isEmpty {
-            Color.clear.frame(height: size)
+            Text("सा").font(Theme.devanagari(size)).hidden()      // as tall as a note, so the words below line up
         } else {
             let scale: CGFloat = switch tokens.count {
             case 1:  1.0

@@ -56,6 +56,8 @@ targets:
       - path: Pancham/App/Preferences.swift
       - path: Pancham/Document/Composition.swift
       - path: Pancham/Document/Taal.swift
+      - path: Pancham/Audio/Alankar.swift
+      - path: Pancham/Audio/EventCursor.swift
       - path: Pancham/Audio/TablaTheka.swift
       - path: Pancham/Audio/TanpuraTuning.swift
       - path: Pancham/DSL/SwaraParser.swift
@@ -80,12 +82,6 @@ targets:
         buildPhase: resources
       # Bundled SoundFonts (flat in Resources/ for Bundle.url lookup).
       - path: Pancham/Resources/Sounds/sitar.sf2
-        buildPhase: resources
-      - path: Pancham/Resources/Sounds/harmonium.sf2
-        buildPhase: resources
-      - path: Pancham/Resources/Sounds/vsco-strings.sf2
-        buildPhase: resources
-      - path: Pancham/Resources/Sounds/vsco-organ.sf2
         buildPhase: resources
       - path: Pancham/Resources/Sounds/tabla.sf2
         buildPhase: resources

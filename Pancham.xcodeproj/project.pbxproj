@@ -10,6 +10,7 @@
 		00E03BEC48A950A3E2E9DA0A /* PerformanceEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBA2C2914F90A856F4429877 /* PerformanceEditorView.swift */; };
 		041BDD929ED916FB493D0E0B /* SyncEngine+Actions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 503FFDE9887F1D1D90F2A92B /* SyncEngine+Actions.swift */; };
 		0C8D26F0E64FA0A1C6E89DFC /* PanchamApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0361C25F57AA062E3D16EECD /* PanchamApp.swift */; };
+		0E8DD5893DFD3C5D73551088 /* Alankar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 534761CF484CBF7B6C7DAE67 /* Alankar.swift */; };
 		113F435C45DBCB7BEFB8AEAE /* NotesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21C1D3904E05B5497CCEEF32 /* NotesView.swift */; };
 		133CC05209F55B340C53B7C8 /* TablaTheka.swift in Sources */ = {isa = PBXBuildFile; fileRef = C88E7061112B4C6A4636A84A /* TablaTheka.swift */; };
 		1603CF1F3E61D85D5B611892 /* SwaraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64B8A9D06674EFCA64CBF9C4 /* SwaraView.swift */; };
@@ -18,15 +19,15 @@
 		1DC8BFB9B3722124E19FA3EA /* Composition.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8C55FF8295E7B84C55136E2 /* Composition.swift */; };
 		2276D97813C106F293ECB9F5 /* CellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18986CFD0E0C620BB1A95A86 /* CellView.swift */; };
 		22BEA206CB76D93A884C3B9A /* Theka.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56BBCA391BB26CF3A46761DB /* Theka.swift */; };
+		2319E9F5D5383F14FCDB0AD3 /* EventCursorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE42A5D92C028F04D4D57CC /* EventCursorTests.swift */; };
 		27A96F85C66E708B4F9DB2E7 /* tanpura-pa-55.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 71E4FBE835C4A61AF0086FB2 /* tanpura-pa-55.m4a */; };
 		29118E823E1EF5A82F883F98 /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BD2659571A286633F9D6307 /* SyncEngine.swift */; };
 		2E4E4436140F3FB76FA69C13 /* ServerConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEB4537B9E3ECAD1F70859E8 /* ServerConfig.swift */; };
 		31B0004412331C29AACC1A81 /* TanpuraTuning.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A26137B7A7D2FE7BD5AC52D /* TanpuraTuning.swift */; };
+		31DCA7D32CD5BB857AFB5782 /* RiyazControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C477F95F1A7681CE7EB1625 /* RiyazControls.swift */; };
 		32008B14F2B4FBA887D72215 /* TunerEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 491EBB6D5C534DF869AA2AC6 /* TunerEngine.swift */; };
 		37770072709F7ABA49DE4446 /* NotationGridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 520E55DD8E2A47FB1684C497 /* NotationGridView.swift */; };
 		3E4C186BC6498D216025BCD2 /* sitar.sf2 in Resources */ = {isa = PBXBuildFile; fileRef = 0B032AE5A635ED553EF5A17B /* sitar.sf2 */; };
-		449AF6219CC48EB78CD7749B /* harmonium.sf2 in Resources */ = {isa = PBXBuildFile; fileRef = 29335AEF1732C17B30CBE7BC /* harmonium.sf2 */; };
-		48381BA82FCAC4C772D9CB9A /* vsco-strings.sf2 in Resources */ = {isa = PBXBuildFile; fileRef = B2786191EF2DC01CAD2BAF0B /* vsco-strings.sf2 */; };
 		49A1690ED7F8288A6FC9763D /* SectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D47E328242951C82246D193 /* SectionView.swift */; };
 		4BCA4D215C508C6317DFB8C5 /* tabla.sf2 in Resources */ = {isa = PBXBuildFile; fileRef = DAFB46DA9CB1641F3498029F /* tabla.sf2 */; };
 		4E0E72583AED0F2B672D1E61 /* AuthSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C677E1B8B9109EF84D53F9E /* AuthSession.swift */; };
@@ -35,6 +36,7 @@
 		59AFD25D893414B50AAE4A2E /* SyncState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AB5FD041BDC4F596B33DEA1 /* SyncState.swift */; };
 		5CB9146EA3760DB0F2840602 /* RewriteRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01AEC69AA4F98F040F36DCA8 /* RewriteRegressionTests.swift */; };
 		5CEBC7609E07DE393888D1B0 /* LibrarySidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31D4272FBF93C7341E4E0D04 /* LibrarySidebar.swift */; };
+		5DA96CF2DA1AB3B36B7F4041 /* EventCursor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08C0572E1B45A264B02CA2F5 /* EventCursor.swift */; };
 		5DCC02B8CC3CBD955CA21C7A /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ADC0513DB717581EB37954B /* Library.swift */; };
 		5E4D497C84EF06112374E350 /* SyncEngine+Actions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 503FFDE9887F1D1D90F2A92B /* SyncEngine+Actions.swift */; };
 		5E974C7ADD58B0073933010B /* TanpuraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C6E61F348F6469692CBA441 /* TanpuraView.swift */; };
@@ -49,7 +51,7 @@
 		8210F9F70EE31D0A90834DBA /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BD2659571A286633F9D6307 /* SyncEngine.swift */; };
 		824E8DA6D206BAB0BE9B6BF2 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ADC0513DB717581EB37954B /* Library.swift */; };
 		848E1024A1AB8019B75E14D7 /* tanpura-ni-55.m4a in Resources */ = {isa = PBXBuildFile; fileRef = D5340625EE7E017DF428F289 /* tanpura-ni-55.m4a */; };
-		8625E0679B53E1FEF5155929 /* vsco-organ.sf2 in Resources */ = {isa = PBXBuildFile; fileRef = 38EB984CA50B616600C41939 /* vsco-organ.sf2 */; };
+		85A319CF0178B19DBE0BE96B /* TempoControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6647B94B805D1BBE1310013 /* TempoControl.swift */; };
 		8645B579BAD876715EE8B8AE /* TablaTheka.swift in Sources */ = {isa = PBXBuildFile; fileRef = C88E7061112B4C6A4636A84A /* TablaTheka.swift */; };
 		8A0D1F8F083CD474ED2B4135 /* tanpura-pa-49.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 05CCA1A7298ABA5CF08F0F09 /* tanpura-pa-49.m4a */; };
 		8FD3B57E772D9FE896777F5F /* TanpuraTuningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C2FB7856876776523FA983C /* TanpuraTuningTests.swift */; };
@@ -60,6 +62,8 @@
 		AC0E160211C51E2B583F572D /* PanchamAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A7485A7EEE217AAF2D64E56 /* PanchamAPI.swift */; };
 		AD298FDB41420BDFAA40A29E /* PanchamAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A7485A7EEE217AAF2D64E56 /* PanchamAPI.swift */; };
 		ADAB9E35D5247B5B4342D22D /* LegendView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D629A5E0C5E00ED0ED251C8 /* LegendView.swift */; };
+		B214B35DB6F8590848147A1F /* AlankarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA1DD867D4362DC116CBA180 /* AlankarView.swift */; };
+		B2648F380C008382A4BC04DA /* EventCursor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08C0572E1B45A264B02CA2F5 /* EventCursor.swift */; };
 		B6CC6314BE0CBB6BCF46B0F3 /* SwaraParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FDDBD5B8DE1D48141FCD5DD /* SwaraParser.swift */; };
 		B7D6F4CF2CFBFBCEF717286F /* AuthSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C677E1B8B9109EF84D53F9E /* AuthSession.swift */; };
 		BC09B2F4B50B35A81A6AEFCC /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 643BF03D9A3D6D6855AF3333 /* Assets.xcassets */; };
@@ -68,10 +72,13 @@
 		C6B965966DF247B822E6B0AF /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EA7203A312C5EA5150CBEFF /* RootView.swift */; };
 		D1B2B80495445E09BC6F4FE0 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 006C821A3F16274366F3E9F1 /* Theme.swift */; };
 		D32112F3FB35C6077E11C43C /* TanpuraDrone.swift in Sources */ = {isa = PBXBuildFile; fileRef = E45F20CD9FFED9DBD2A6FCEB /* TanpuraDrone.swift */; };
+		D770DCDF2DD08F12CE98E546 /* RiyazView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A29871CEA2DB1259BF88044 /* RiyazView.swift */; };
 		DA2BFC6C65D9384CE60E23A4 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FC8A0D2D47F3AE59ACA4CB /* LoginView.swift */; };
 		DC949112DBD1A83FC8FEC6EE /* LibraryWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8592AB2564FB61F28FC3014B /* LibraryWorkspace.swift */; };
 		E07A5788392DB67DF4C32514 /* PanchamLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19E100E422285CF28DFC5160 /* PanchamLogo.swift */; };
+		E327EC2CBD6357FD6992907C /* AlankarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C3F4914F472C3D8BDE6CC91 /* AlankarTests.swift */; };
 		E972F44D7454DCF83365B2AF /* EditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F3A4F5F934B314C7F2A25E9 /* EditorView.swift */; };
+		ECA8C741A539F13A75940F20 /* Alankar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 534761CF484CBF7B6C7DAE67 /* Alankar.swift */; };
 		ECB20A3EE2A5628B7C760050 /* Preferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DB497E899D624CDFB8E1AAF /* Preferences.swift */; };
 		F24EF82D7DC25CFD21220994 /* tanpura-ma-55.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 0249822605C112B306F45F69 /* tanpura-ma-55.m4a */; };
 		FB8006DA796F20F4A58109A6 /* Taal.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAB0BFF3DA6BC60E3A5F4F0D /* Taal.swift */; };
@@ -84,9 +91,11 @@
 		0249822605C112B306F45F69 /* tanpura-ma-55.m4a */ = {isa = PBXFileReference; path = "tanpura-ma-55.m4a"; sourceTree = "<group>"; };
 		0361C25F57AA062E3D16EECD /* PanchamApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanchamApp.swift; sourceTree = "<group>"; };
 		05CCA1A7298ABA5CF08F0F09 /* tanpura-pa-49.m4a */ = {isa = PBXFileReference; path = "tanpura-pa-49.m4a"; sourceTree = "<group>"; };
+		08C0572E1B45A264B02CA2F5 /* EventCursor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventCursor.swift; sourceTree = "<group>"; };
 		09044E1AA4DCB3A8F05403A9 /* PlaybackEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackEngine.swift; sourceTree = "<group>"; };
 		0A7485A7EEE217AAF2D64E56 /* PanchamAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanchamAPI.swift; sourceTree = "<group>"; };
 		0B032AE5A635ED553EF5A17B /* sitar.sf2 */ = {isa = PBXFileReference; path = sitar.sf2; sourceTree = "<group>"; };
+		0C3F4914F472C3D8BDE6CC91 /* AlankarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlankarTests.swift; sourceTree = "<group>"; };
 		0EA7203A312C5EA5150CBEFF /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		18986CFD0E0C620BB1A95A86 /* CellView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CellView.swift; sourceTree = "<group>"; };
 		19E100E422285CF28DFC5160 /* PanchamLogo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanchamLogo.swift; sourceTree = "<group>"; };
@@ -95,18 +104,18 @@
 		21C1D3904E05B5497CCEEF32 /* NotesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesView.swift; sourceTree = "<group>"; };
 		242715F6824A883FDEDF2F3B /* Pancham.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Pancham.entitlements; sourceTree = "<group>"; };
 		26170F64CB3E9181DAB4519C /* HistorySheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistorySheets.swift; sourceTree = "<group>"; };
-		29335AEF1732C17B30CBE7BC /* harmonium.sf2 */ = {isa = PBXFileReference; path = harmonium.sf2; sourceTree = "<group>"; };
 		2C677E1B8B9109EF84D53F9E /* AuthSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthSession.swift; sourceTree = "<group>"; };
 		2D629A5E0C5E00ED0ED251C8 /* LegendView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegendView.swift; sourceTree = "<group>"; };
 		3086601BA8121576F9CAB43A /* NowPlayingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingView.swift; sourceTree = "<group>"; };
 		31D4272FBF93C7341E4E0D04 /* LibrarySidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySidebar.swift; sourceTree = "<group>"; };
-		38EB984CA50B616600C41939 /* vsco-organ.sf2 */ = {isa = PBXFileReference; path = "vsco-organ.sf2"; sourceTree = "<group>"; };
 		491EBB6D5C534DF869AA2AC6 /* TunerEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunerEngine.swift; sourceTree = "<group>"; };
 		4AB5FD041BDC4F596B33DEA1 /* SyncState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncState.swift; sourceTree = "<group>"; };
 		4BC414EB028768B79584581F /* Pancham.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Pancham.xcconfig; sourceTree = "<group>"; };
+		4C477F95F1A7681CE7EB1625 /* RiyazControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiyazControls.swift; sourceTree = "<group>"; };
 		4FDDBD5B8DE1D48141FCD5DD /* SwaraParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwaraParser.swift; sourceTree = "<group>"; };
 		503FFDE9887F1D1D90F2A92B /* SyncEngine+Actions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SyncEngine+Actions.swift"; sourceTree = "<group>"; };
 		520E55DD8E2A47FB1684C497 /* NotationGridView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotationGridView.swift; sourceTree = "<group>"; };
+		534761CF484CBF7B6C7DAE67 /* Alankar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Alankar.swift; sourceTree = "<group>"; };
 		5589A9D734A057EAAF4D63B5 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Fonts; path = Pancham/Resources/Fonts; sourceTree = SOURCE_ROOT; };
 		56BBCA391BB26CF3A46761DB /* Theka.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theka.swift; sourceTree = "<group>"; };
 		59ED934F3A0E8EA5844CF008 /* PlayerStart.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PlayerStart.m; sourceTree = "<group>"; };
@@ -120,14 +129,17 @@
 		7ADC0513DB717581EB37954B /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
 		7BD2659571A286633F9D6307 /* SyncEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncEngine.swift; sourceTree = "<group>"; };
 		7C2FB7856876776523FA983C /* TanpuraTuningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TanpuraTuningTests.swift; sourceTree = "<group>"; };
+		7CE42A5D92C028F04D4D57CC /* EventCursorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventCursorTests.swift; sourceTree = "<group>"; };
 		8592AB2564FB61F28FC3014B /* LibraryWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryWorkspace.swift; sourceTree = "<group>"; };
+		9A29871CEA2DB1259BF88044 /* RiyazView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiyazView.swift; sourceTree = "<group>"; };
 		9F3A4F5F934B314C7F2A25E9 /* EditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorView.swift; sourceTree = "<group>"; };
 		A461BBD27B99C7A054D22B2F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		A8C55FF8295E7B84C55136E2 /* Composition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Composition.swift; sourceTree = "<group>"; };
 		AC6043AF7AB27485FABDD0B7 /* TablaThekaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TablaThekaTests.swift; sourceTree = "<group>"; };
-		B2786191EF2DC01CAD2BAF0B /* vsco-strings.sf2 */ = {isa = PBXFileReference; path = "vsco-strings.sf2"; sourceTree = "<group>"; };
 		B88263098E4C8DA709190A58 /* PanchamTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PanchamTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C6647B94B805D1BBE1310013 /* TempoControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TempoControl.swift; sourceTree = "<group>"; };
 		C88E7061112B4C6A4636A84A /* TablaTheka.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TablaTheka.swift; sourceTree = "<group>"; };
+		CA1DD867D4362DC116CBA180 /* AlankarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlankarView.swift; sourceTree = "<group>"; };
 		D0C4F279E65FC50CB1F3033E /* Pancham.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pancham.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D5340625EE7E017DF428F289 /* tanpura-ni-55.m4a */ = {isa = PBXFileReference; path = "tanpura-ni-55.m4a"; sourceTree = "<group>"; };
 		D7CB7CD712C5CD7DFF4890EF /* WorkspaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceTests.swift; sourceTree = "<group>"; };
@@ -186,7 +198,6 @@
 		591F290A024BD721BECB7585 /* Sounds */ = {
 			isa = PBXGroup;
 			children = (
-				29335AEF1732C17B30CBE7BC /* harmonium.sf2 */,
 				0B032AE5A635ED553EF5A17B /* sitar.sf2 */,
 				DAFB46DA9CB1641F3498029F /* tabla.sf2 */,
 				7192FBDECBB7D015C9E05842 /* tanpura-ma-49.m4a */,
@@ -195,8 +206,6 @@
 				D5340625EE7E017DF428F289 /* tanpura-ni-55.m4a */,
 				05CCA1A7298ABA5CF08F0F09 /* tanpura-pa-49.m4a */,
 				71E4FBE835C4A61AF0086FB2 /* tanpura-pa-55.m4a */,
-				38EB984CA50B616600C41939 /* vsco-organ.sf2 */,
-				B2786191EF2DC01CAD2BAF0B /* vsco-strings.sf2 */,
 			);
 			path = Sounds;
 			sourceTree = "<group>";
@@ -212,6 +221,8 @@
 		7962497E87BDE8B0808834F4 /* PanchamTests */ = {
 			isa = PBXGroup;
 			children = (
+				0C3F4914F472C3D8BDE6CC91 /* AlankarTests.swift */,
+				7CE42A5D92C028F04D4D57CC /* EventCursorTests.swift */,
 				01AEC69AA4F98F040F36DCA8 /* RewriteRegressionTests.swift */,
 				F26A18DEB9EFD85782FAB441 /* SyncIntegrationTests.swift */,
 				AC6043AF7AB27485FABDD0B7 /* TablaThekaTests.swift */,
@@ -224,6 +235,8 @@
 		820F9DDFFD798178215192B3 /* Audio */ = {
 			isa = PBXGroup;
 			children = (
+				534761CF484CBF7B6C7DAE67 /* Alankar.swift */,
+				08C0572E1B45A264B02CA2F5 /* EventCursor.swift */,
 				09044E1AA4DCB3A8F05403A9 /* PlaybackEngine.swift */,
 				D99F9EC2F4051BC0B622E9BD /* PlayerStart.h */,
 				59ED934F3A0E8EA5844CF008 /* PlayerStart.m */,
@@ -239,6 +252,7 @@
 		9069827BAA554741E0BB1836 /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				CA1DD867D4362DC116CBA180 /* AlankarView.swift */,
 				18986CFD0E0C620BB1A95A86 /* CellView.swift */,
 				9F3A4F5F934B314C7F2A25E9 /* EditorView.swift */,
 				26170F64CB3E9181DAB4519C /* HistorySheets.swift */,
@@ -251,10 +265,13 @@
 				3086601BA8121576F9CAB43A /* NowPlayingView.swift */,
 				19E100E422285CF28DFC5160 /* PanchamLogo.swift */,
 				EBA2C2914F90A856F4429877 /* PerformanceEditorView.swift */,
+				4C477F95F1A7681CE7EB1625 /* RiyazControls.swift */,
+				9A29871CEA2DB1259BF88044 /* RiyazView.swift */,
 				0EA7203A312C5EA5150CBEFF /* RootView.swift */,
 				1D47E328242951C82246D193 /* SectionView.swift */,
 				64B8A9D06674EFCA64CBF9C4 /* SwaraView.swift */,
 				1C6E61F348F6469692CBA441 /* TanpuraView.swift */,
+				C6647B94B805D1BBE1310013 /* TempoControl.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -398,7 +415,6 @@
 			files = (
 				BC09B2F4B50B35A81A6AEFCC /* Assets.xcassets in Resources */,
 				170FCE84B69AC517D5D623CB /* Fonts in Resources */,
-				449AF6219CC48EB78CD7749B /* harmonium.sf2 in Resources */,
 				3E4C186BC6498D216025BCD2 /* sitar.sf2 in Resources */,
 				4BCA4D215C508C6317DFB8C5 /* tabla.sf2 in Resources */,
 				5450B4E73EEB643F9037C4BC /* tanpura-ma-49.m4a in Resources */,
@@ -407,8 +423,6 @@
 				848E1024A1AB8019B75E14D7 /* tanpura-ni-55.m4a in Resources */,
 				8A0D1F8F083CD474ED2B4135 /* tanpura-pa-49.m4a in Resources */,
 				27A96F85C66E708B4F9DB2E7 /* tanpura-pa-55.m4a in Resources */,
-				8625E0679B53E1FEF5155929 /* vsco-organ.sf2 in Resources */,
-				48381BA82FCAC4C772D9CB9A /* vsco-strings.sf2 in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -419,10 +433,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				0E8DD5893DFD3C5D73551088 /* Alankar.swift in Sources */,
+				B214B35DB6F8590848147A1F /* AlankarView.swift in Sources */,
 				B7D6F4CF2CFBFBCEF717286F /* AuthSession.swift in Sources */,
 				2276D97813C106F293ECB9F5 /* CellView.swift in Sources */,
 				1DC8BFB9B3722124E19FA3EA /* Composition.swift in Sources */,
 				E972F44D7454DCF83365B2AF /* EditorView.swift in Sources */,
+				5DA96CF2DA1AB3B36B7F4041 /* EventCursor.swift in Sources */,
 				6EB26B0A3670E3B33D1AE496 /* HistorySheets.swift in Sources */,
 				ADAB9E35D5247B5B4342D22D /* LegendView.swift in Sources */,
 				824E8DA6D206BAB0BE9B6BF2 /* Library.swift in Sources */,
@@ -440,6 +457,8 @@
 				7E0E9B7CAAF45C9270BE822A /* PlaybackEngine.swift in Sources */,
 				611A6CFE4D620480B4EF60E1 /* PlayerStart.m in Sources */,
 				ECB20A3EE2A5628B7C760050 /* Preferences.swift in Sources */,
+				31DCA7D32CD5BB857AFB5782 /* RiyazControls.swift in Sources */,
+				D770DCDF2DD08F12CE98E546 /* RiyazView.swift in Sources */,
 				C6B965966DF247B822E6B0AF /* RootView.swift in Sources */,
 				49A1690ED7F8288A6FC9763D /* SectionView.swift in Sources */,
 				2E4E4436140F3FB76FA69C13 /* ServerConfig.swift in Sources */,
@@ -453,6 +472,7 @@
 				D32112F3FB35C6077E11C43C /* TanpuraDrone.swift in Sources */,
 				31B0004412331C29AACC1A81 /* TanpuraTuning.swift in Sources */,
 				5E974C7ADD58B0073933010B /* TanpuraView.swift in Sources */,
+				85A319CF0178B19DBE0BE96B /* TempoControl.swift in Sources */,
 				22BEA206CB76D93A884C3B9A /* Theka.swift in Sources */,
 				D1B2B80495445E09BC6F4FE0 /* Theme.swift in Sources */,
 				32008B14F2B4FBA887D72215 /* TunerEngine.swift in Sources */,
@@ -463,8 +483,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				ECA8C741A539F13A75940F20 /* Alankar.swift in Sources */,
+				E327EC2CBD6357FD6992907C /* AlankarTests.swift in Sources */,
 				4E0E72583AED0F2B672D1E61 /* AuthSession.swift in Sources */,
 				977A81F118D1E4F1ACAC8064 /* Composition.swift in Sources */,
+				B2648F380C008382A4BC04DA /* EventCursor.swift in Sources */,
+				2319E9F5D5383F14FCDB0AD3 /* EventCursorTests.swift in Sources */,
 				5DCC02B8CC3CBD955CA21C7A /* Library.swift in Sources */,
 				DC949112DBD1A83FC8FEC6EE /* LibraryWorkspace.swift in Sources */,
 				AD298FDB41420BDFAA40A29E /* PanchamAPI.swift in Sources */,

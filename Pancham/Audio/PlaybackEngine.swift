@@ -55,46 +55,10 @@ enum SwaraPitch {
     }
 }
 
-/// Real-time melodic + metronome playback engine using Apple's native CoreAudio
-/// `AVAudioUnitSampler` (bundled `harmonium.sf2` default) and `AVAudioPlayerNode` metronome.
+/// Plays a notation on the sitar, with tabla or a click and the tanpura, using Apple's native CoreAudio
+/// `AVAudioUnitSampler` and `AVAudioPlayerNode`.
 @MainActor @Observable
 final class PlaybackEngine {
-    enum Instrument: String, CaseIterable, Identifiable, Sendable {
-        case sitar
-        case vscoStrings
-        case harmonium
-        case vscoOrgan
-
-        var id: String { rawValue }
-
-        var displayName: String {
-            switch self {
-            case .sitar:       return "Sitar"
-            case .vscoStrings: return "Strings"
-            case .harmonium:   return "Harmonium"
-            case .vscoOrgan:   return "Reed Organ"
-            }
-        }
-
-        var sf2Name: String {
-            switch self {
-            case .sitar:       return "sitar"
-            case .vscoStrings: return "vsco-strings"
-            case .harmonium:   return "harmonium"
-            case .vscoOrgan:   return "vsco-organ"
-            }
-        }
-
-        var gainDB: Float {
-            switch self {
-            case .sitar:       return 6
-            case .vscoStrings: return 6
-            case .harmonium:   return 8
-            case .vscoOrgan:   return 3
-            }
-        }
-    }
-
     struct Cursor: Equatable, Sendable {
         let section: Int
         let line: Int
@@ -129,15 +93,6 @@ final class PlaybackEngine {
 
     // MARK: - Reactive Settings
 
-    var instrument: Instrument = .sitar {
-        didSet {
-            if instrument != oldValue {
-                silenceAllNotes()
-                samplerLoaded = loadSamplerVoice(instrument)
-            }
-        }
-    }
-
     var tonicMidi: Int = 61 {
         didSet {
             if tonicMidi != oldValue {
@@ -164,7 +119,7 @@ final class PlaybackEngine {
         }
     }
 
-    var instrumentVolume: Float = 0.85 {
+    var sitarVolume: Float = 0.85 {
         didSet { applyVolumes() }
     }
 
@@ -195,7 +150,7 @@ final class PlaybackEngine {
     // MARK: - Native CoreAudio Graph & Background Scheduler
 
     @ObservationIgnored private let engine = AVAudioEngine()
-    @ObservationIgnored private let melodySampler = AVAudioUnitSampler()
+    @ObservationIgnored private let sitarSampler = AVAudioUnitSampler()
     @ObservationIgnored private let melodyEQ = AVAudioUnitEQ(numberOfBands: 3)
     @ObservationIgnored private let melodyReverb = AVAudioUnitReverb()
     /// Two samplers with one SoundFont, so the dayan can be tuned to Sa without moving the bass drum.
@@ -223,7 +178,9 @@ final class PlaybackEngine {
 
     /// Held until playback ends: a sync can replace the editor's composition while this one is playing.
     @ObservationIgnored private var activeComposition: Composition?
-    @ObservationIgnored private var scoreBPM: Double = PlaybackEngine.defaultBPM
+    /// Riyaz: the piece starts again from sam, in time, until it is stopped.
+    @ObservationIgnored private var loops = false
+    private var scoreBPM: Double = PlaybackEngine.defaultBPM
     @ObservationIgnored private var compiled = CompiledTimeline()
     @ObservationIgnored private var playbackStartHostTime: DispatchTime = .now()
     @ObservationIgnored private var playbackStartOffset: Double = 0
@@ -280,7 +237,7 @@ final class PlaybackEngine {
         melodyReverb.loadFactoryPreset(.mediumHall2)
         melodyReverb.wetDryMix = 24
 
-        engine.attach(melodySampler)
+        engine.attach(sitarSampler)
         engine.attach(melodyEQ)
         engine.attach(melodyReverb)
         tablaReverb.loadFactoryPreset(.mediumRoom)
@@ -295,7 +252,7 @@ final class PlaybackEngine {
         engine.attach(metronomeMix)
         engine.attach(droneMix)
 
-        engine.connect(melodySampler, to: melodyEQ, format: nil)
+        engine.connect(sitarSampler, to: melodyEQ, format: nil)
         engine.connect(melodyEQ, to: melodyReverb, format: nil)
         engine.connect(melodyReverb, to: melodyMix, format: nil)
         engine.connect(dayanSampler, to: tablaMix, format: nil)
@@ -332,42 +289,27 @@ final class PlaybackEngine {
             }
         }
         if !samplerLoaded {
-            samplerLoaded = loadSamplerVoice(instrument)
+            samplerLoaded = loadSitar()
             loadTabla()
         }
         guard metronomePlayer.isPlaying || PanchamStartPlayer(metronomePlayer), startDroneIfNeeded() else {
             shutDownForNoAudio()
             return false
         }
-        audioError = nil
+        audioError = samplerLoaded ? nil : "The sitar sound couldn't be loaded."
         return true
     }
 
-    private func loadSamplerVoice(_ inst: Instrument) -> Bool {
-        melodySampler.overallGain = inst.gainDB
-        if let url = Bundle.main.url(forResource: inst.sf2Name, withExtension: "sf2") {
-            do {
-                try melodySampler.loadSoundBankInstrument(
-                    at: url, program: 0,
-                    bankMSB: UInt8(kAUSampler_DefaultMelodicBankMSB),
-                    bankLSB: UInt8(kAUSampler_DefaultBankLSB)
-                )
-                return true
-            } catch {}
-        }
-        // Fallback to Apple GM Reed Organ if SoundFont missing
-        let gmURL = URL(fileURLWithPath: "/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls")
-        do {
-            try melodySampler.loadSoundBankInstrument(
-                at: gmURL, program: 20,
-                bankMSB: UInt8(kAUSampler_DefaultMelodicBankMSB),
-                bankLSB: UInt8(kAUSampler_DefaultBankLSB)
-            )
-            return true
-        } catch {
-            audioError = "Couldn't load instrument soundbank."
-            return false
-        }
+    private func loadSitar() -> Bool {
+        sitarSampler.overallGain = 6
+        guard let url = Bundle.main.url(forResource: "sitar", withExtension: "sf2"),
+              (try? sitarSampler.loadSoundBankInstrument(
+                  at: url, program: 0,
+                  bankMSB: UInt8(kAUSampler_DefaultMelodicBankMSB),
+                  bankLSB: UInt8(kAUSampler_DefaultBankLSB)
+              )) != nil
+        else { return false }
+        return true
     }
 
     private func loadTabla() {
@@ -389,7 +331,7 @@ final class PlaybackEngine {
 
     private func applyVolumes() {
         tablaMix.outputVolume = tablaVolume
-        melodyMix.outputVolume = instrumentVolume
+        melodyMix.outputVolume = sitarVolume
         metronomeMix.outputVolume = metronomeVolume
         droneMix.outputVolume = droneVolume
     }
@@ -442,27 +384,36 @@ final class PlaybackEngine {
 
     // MARK: - Transport Controls
 
-    func play(_ composition: Composition, withCountdown: Bool = true) {
+    /// Shows the tempo that `composition` will play at, before it does.
+    func cue(_ composition: Composition) {
+        stop()
+        scoreBPM = Self.parseBPM(composition.bpm) ?? Self.defaultBPM
+    }
+
+    /// Starts at `matra`, counted from the first cell, or at the beginning.
+    func play(_ composition: Composition, withCountdown: Bool = true, loops: Bool = false, from matra: Int = 0) {
         stop()
         activeComposition = composition
+        self.loops = loops
         scoreBPM = Self.parseBPM(composition.bpm) ?? Self.defaultBPM
         compiled = Self.compile(
             composition: composition,
             bpm: effectiveBPM,
             tonic: tonicMidi,
-            beat: beat
+            beat: beat,
+            loops: loops
         )
         guard compiled.totalDuration > 0 else { return }
         guard ensureEngineRunning() else { return }
 
-        pausedOffset = 0
+        pausedOffset = Double(matra) * 60 / effectiveBPM
         isPaused = false
         isPlaying = true
 
         if withCountdown {
-            startCountdown(from: 0)
+            startCountdown()
         } else {
-            startScheduler(from: 0)
+            startScheduler(from: pausedOffset)
         }
     }
 
@@ -491,7 +442,8 @@ final class PlaybackEngine {
             composition: comp,
             bpm: effectiveBPM,
             tonic: tonicMidi,
-            beat: beat
+            beat: beat,
+            loops: loops
         )
         guard ensureEngineRunning() else { return }
         isPaused = false
@@ -499,24 +451,25 @@ final class PlaybackEngine {
         startScheduler(from: pausedOffset)
     }
 
-    func togglePause(composition: Composition) {
+    func togglePause(composition: Composition, loops: Bool = false) {
         if countdown != nil || isPlaying {
             pause()
         } else if isPaused {
             resume()
         } else {
-            play(composition, withCountdown: true)
+            play(composition, withCountdown: true, loops: loops)
         }
     }
 
-    func restart(_ composition: Composition) {
-        play(composition, withCountdown: true)
+    func restart(_ composition: Composition, loops: Bool = false) {
+        play(composition, withCountdown: true, loops: loops)
     }
 
     /// Plays on from a cell, also when the notation has already played to its end.
-    func seek(_ composition: Composition, stepIndex: Int, cell: Int) {
+    func seek(_ composition: Composition, stepIndex: Int, cell: Int, loops: Bool = false) {
         if activeComposition == nil {
             activeComposition = composition
+            self.loops = loops
             scoreBPM = Self.parseBPM(composition.bpm) ?? Self.defaultBPM
         }
         guard let comp = activeComposition else { return }
@@ -525,7 +478,8 @@ final class PlaybackEngine {
             composition: comp,
             bpm: effectiveBPM,
             tonic: tonicMidi,
-            beat: beat
+            beat: beat,
+            loops: loops
         )
         guard let targetTime = compiled.timeFor(stepIndex: stepIndex, cell: cell, now: now) else { return }
         countdownTask?.cancel()
@@ -553,9 +507,7 @@ final class PlaybackEngine {
         if metronomePlayer.isPlaying {
             metronomePlayer.stop()
         }
-        if engine.isRunning {
-            engine.pause()
-        }
+        pauseEngine()
         isPlaying = false
         isPaused = false
         current = nil
@@ -574,7 +526,8 @@ final class PlaybackEngine {
             composition: comp,
             bpm: effectiveBPM,
             tonic: tonicMidi,
-            beat: beat
+            beat: beat,
+            loops: loops
         )
         if playingNow {
             cancelScheduler()
@@ -595,7 +548,8 @@ final class PlaybackEngine {
             composition: comp,
             bpm: newBPM,
             tonic: tonicMidi,
-            beat: beat
+            beat: beat,
+            loops: loops
         )
         pausedOffset = min(newOffset, compiled.totalDuration)
         if playingNow {
@@ -607,11 +561,13 @@ final class PlaybackEngine {
 
     // MARK: - Countdown & Dedicated Background Scheduler
 
-    private func startCountdown(from offset: Double) {
+    private func startCountdown() {
         countdownTask?.cancel()
         let player = metronomePlayer
         let bufs = metronomeBuffers
         let useMetro = beat != .off
+        // Riyaz counts in at its own tempo, so that sam falls where the fourth count would.
+        let count: Duration = loops ? .seconds(60 / effectiveBPM) : .milliseconds(700)
         countdownTask = Task { @MainActor [weak self] in
             guard let self else { return }
             for n in [3, 2, 1] {
@@ -620,7 +576,7 @@ final class PlaybackEngine {
                     player.scheduleBuffer(bufs.buffer(for: n == 1 ? .sam : .matra), at: nil, options: .interrupts, completionHandler: nil)
                 }
                 do {
-                    try await Task.sleep(for: .milliseconds(700))
+                    try await Task.sleep(for: count)
                 } catch {
                     self.countdown = nil
                     return
@@ -631,13 +587,13 @@ final class PlaybackEngine {
                 }
             }
             self.countdown = nil
-            self.startScheduler(from: offset)
+            self.startScheduler(from: self.pausedOffset)
         }
     }
 
     private func currentPlaybackOffset() -> Double {
-        let elapsedNs = DispatchTime.now().uptimeNanoseconds &- playbackStartHostTime.uptimeNanoseconds
-        return max(0, playbackStartOffset + Double(elapsedNs) / 1_000_000_000.0)
+        let offset = playbackStartOffset + max(0, playbackStartHostTime.secondsAgo)
+        return loops ? offset.truncatingRemainder(dividingBy: compiled.totalDuration) : offset
     }
 
     private func cancelScheduler() {
@@ -649,12 +605,29 @@ final class PlaybackEngine {
         }
     }
 
+    /// Sounds are handed to the samplers this many seconds early, stamped with the sample they fall on. Played
+    /// on the spot, each would wait for the next audio buffer and land up to a buffer off the beat.
+    nonisolated private static let lead = 0.040
+    /// Outlasts whatever was handed over before the scheduler stopped.
+    nonisolated private static let quiet = lead + 0.010
+
     private func silenceAllNotes() {
-        let samplers = [melodySampler, dayanSampler, bayanSampler]
+        let samplers = [sitarSampler, dayanSampler, bayanSampler]
+        let end = DispatchTime.now() + Self.quiet
         midiQueue.async {
-            for note: UInt8 in 0...127 {
-                for sampler in samplers { sampler.stopNote(note, onChannel: 0) }
+            for sampler in samplers {
+                let time = sampler.sampleTime(at: end)
+                for note: UInt8 in 0...127 {
+                    sampler.stopNote(note, onChannel: 0)
+                    sampler.schedule(.off(note), at: time)
+                }
             }
+        }
+        // A click handed over early can only be taken back by stopping its player.
+        if metronomePlayer.isPlaying {
+            midiQueue.sync {}       // the cancelled scheduler is done handing over
+            metronomePlayer.stop()
+            if engine.isRunning { _ = PanchamStartPlayer(metronomePlayer) }
         }
     }
 
@@ -662,29 +635,37 @@ final class PlaybackEngine {
         cancelScheduler()
         let gen = schedulerGeneration
         let timeline = compiled
-        let startHost = DispatchTime.now()
+        let startHost = DispatchTime.now() + Self.quiet + 0.005
         playbackStartHostTime = startHost
         playbackStartOffset = offset
 
-        let mSampler = melodySampler
+        let sitar = sitarSampler
         let dayan = dayanSampler
         let bayan = bayanSampler
-        let mPlayer = metronomePlayer
-        let mBufs = metronomeBuffers
+        let clicks = metronomePlayer
+        let clickBuffers = metronomeBuffers
 
         let midNotes: [UInt8] = timeline.spans
-            .filter { $0.start < offset && offset < $0.end }
+            .filter { $0.start < offset - 1e-6 && offset < $0.end }
             .map(\.pitch)
 
-        let events = timeline.events.filter { $0.time >= offset }
-        let totalDur = timeline.totalDuration
+        var sounds: [EventCursor<ScheduledAction>.Event] = []
+        var highlights: [EventCursor<(Cursor, Int)>.Event] = []
+        for event in timeline.events {
+            if case .highlight(let cursor, let step) = event.action {
+                highlights.append((event.time, (cursor, step)))
+            } else {
+                sounds.append((event.time, event.action))
+            }
+        }
+        var soundCursor = EventCursor(sounds, duration: timeline.totalDuration, loops: loops, from: offset)
+        var highlightCursor = EventCursor(highlights, duration: timeline.totalDuration, loops: loops, from: offset)
 
         midiQueue.async { [weak self] in
             for pitch in midNotes {
-                mSampler.startNote(pitch, withVelocity: 96, onChannel: 0)
+                sitar.schedule(.on(pitch, 96), at: sitar.sampleTime(at: startHost))
             }
 
-            var index = 0
             let timer = DispatchSource.makeTimerSource(flags: .strict, queue: self?.midiQueue)
             timer.schedule(deadline: .now(), repeating: .milliseconds(4), leeway: .milliseconds(1))
 
@@ -693,33 +674,36 @@ final class PlaybackEngine {
                     timer.cancel()
                     return
                 }
-                let elapsedNs = DispatchTime.now().uptimeNanoseconds &- startHost.uptimeNanoseconds
-                let nowOffset = offset + Double(elapsedNs) / 1_000_000_000.0
+                let elapsed = startHost.secondsAgo
 
-                var latestCursor: (Cursor, Int)? = nil
-                while index < events.count && events[index].time <= nowOffset {
-                    let ev = events[index]
-                    index += 1
-                    switch ev.action {
-                    case .noteOn(let pitch, let vel):
-                        mSampler.startNote(pitch, withVelocity: vel, onChannel: 0)
+                soundCursor.advance(to: elapsed + Self.lead) { action, time in
+                    let due = startHost + time
+                    switch action {
+                    case .noteOn(let pitch, let velocity):
+                        sitar.schedule(.on(pitch, velocity), at: sitar.sampleTime(at: due))
                     case .noteOff(let pitch):
-                        mSampler.stopNote(pitch, onChannel: 0)
+                        sitar.schedule(.off(pitch), at: sitar.sampleTime(at: due))
                     case .tabla(let strokes, let damping):
-                        for stroke in damping {
-                            (stroke.drum == .dayan ? dayan : bayan).stopNote(stroke.key, onChannel: 0)
+                        let dayanTime = dayan.sampleTime(at: due), bayanTime = bayan.sampleTime(at: due)
+                        func play(_ message: AVAudioUnitSampler.Message, on drum: TablaStroke.Drum) {
+                            drum == .dayan ? dayan.schedule(message, at: dayanTime) : bayan.schedule(message, at: bayanTime)
                         }
-                        for stroke in strokes {
-                            (stroke.drum == .dayan ? dayan : bayan)
-                                .startNote(stroke.key, withVelocity: stroke.velocity, onChannel: 0)
-                        }
+                        for stroke in damping { play(.off(stroke.key), on: stroke.drum) }
+                        for stroke in strokes { play(.on(stroke.key, stroke.velocity), on: stroke.drum) }
                     case .metronome(let beat):
-                        mPlayer.scheduleBuffer(mBufs.buffer(for: beat), at: nil, options: .interrupts, completionHandler: nil)
-                    case .highlight(let cursor, let step):
-                        latestCursor = (cursor, step)
+                        clicks.scheduleBuffer(
+                            clickBuffers.buffer(for: beat),
+                            at: AVAudioTime(hostTime: due.rawValue),
+                            options: [],
+                            completionHandler: nil
+                        )
+                    case .highlight:
+                        break
                     }
                 }
 
+                var latestCursor: (Cursor, Int)? = nil
+                highlightCursor.advance(to: elapsed) { place, _ in latestCursor = place }
                 if let (cursor, step) = latestCursor {
                     Task { @MainActor [weak self] in
                         guard let self, self.schedulerGeneration == gen else { return }
@@ -728,7 +712,7 @@ final class PlaybackEngine {
                     }
                 }
 
-                if index >= events.count && nowOffset >= totalDur {
+                if soundCursor.isFinished(at: elapsed) {
                     timer.cancel()
                     Task { @MainActor [weak self] in
                         guard let self, self.schedulerGeneration == gen else { return }
@@ -748,6 +732,13 @@ final class PlaybackEngine {
         }
     }
 
+    private func pauseEngine() {
+        guard engine.isRunning else { return }
+        engine.pause()
+        // Or whatever was still ringing would be heard when the engine next runs.
+        for node in [sitarSampler, dayanSampler, bayanSampler, melodyReverb, tablaReverb] { node.reset() }
+    }
+
     private func finishPlayback() {
         activeTimer = nil
         silenceAllNotes()
@@ -755,9 +746,7 @@ final class PlaybackEngine {
         if metronomePlayer.isPlaying {
             metronomePlayer.stop()
         }
-        if engine.isRunning {
-            engine.pause()
-        }
+        pauseEngine()
         isPlaying = false
         isPaused = false
         current = nil
@@ -818,7 +807,8 @@ final class PlaybackEngine {
         composition: Composition,
         bpm: Double,
         tonic: Int,
-        beat: Beat
+        beat: Beat,
+        loops: Bool = false
     ) -> CompiledTimeline {
         let beatDur = 60.0 / max(1, bpm)
         let units = composition.performanceUnits()
@@ -893,6 +883,10 @@ final class PlaybackEngine {
             }
         }
 
+        if loops {      // the hands damp the last bol as they play sam again
+            events.append(ScheduledEvent(time: cursorTime, order: 0, action: .tabla([], damping: ringing)))
+        }
+
         // Convert note spans to noteOn/noteOff with a 20ms re-articulation gap before repeated pitches.
         var spans: [NoteSpan] = []
         spans.reserveCapacity(notes.count)
@@ -921,5 +915,34 @@ final class PlaybackEngine {
             totalDuration: cursorTime,
             cellStartTimes: cellStartTimes
         )
+    }
+}
+
+private extension DispatchTime {
+    /// Negative for a time still to come.
+    var secondsAgo: Double {
+        Double(Int64(bitPattern: DispatchTime.now().uptimeNanoseconds &- uptimeNanoseconds)) / 1_000_000_000
+    }
+}
+
+private extension AVAudioUnitSampler {
+    enum Message {
+        case on(UInt8, UInt8)
+        case off(UInt8)
+    }
+
+    /// The sample that plays at a moment, or "at once" before the first buffer has been rendered.
+    func sampleTime(at moment: DispatchTime) -> AUEventSampleTime {
+        guard let last = lastRenderTime, last.isSampleTimeValid, last.isHostTimeValid else { return AUEventSampleTimeImmediate }
+        let seconds = AVAudioTime.seconds(forHostTime: moment.rawValue) - AVAudioTime.seconds(forHostTime: last.hostTime)
+        return last.sampleTime + AUEventSampleTime(seconds * last.sampleRate)
+    }
+
+    func schedule(_ message: Message, at time: AUEventSampleTime) {
+        let bytes: [UInt8] = switch message {
+        case .on(let key, let velocity): [0x90, key, velocity]
+        case .off(let key):              [0x80, key, 0]
+        }
+        auAudioUnit.scheduleMIDIEventBlock?(time, 0, bytes.count, bytes)
     }
 }

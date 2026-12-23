@@ -169,23 +169,17 @@ final class TunerEngine {
     @ObservationIgnored private var currentRunHold: Double = 0
     @ObservationIgnored private var bestHoldBySemitone: [Int: Double] = [:]
 
-    var saHz: Double {
-        440.0 * pow(2.0, Double(tonicMidi - 69) / 12.0)
-    }
-
-    var saNoteName: String {
+    static func noteName(_ midi: Int) -> String {
         let names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
-        let name = names[((tonicMidi % 12) + 12) % 12]
-        let octave = (tonicMidi / 12) - 1
-        return "\(name)\(octave)"
+        return "\(names[((midi % 12) + 12) % 12])\((midi / 12) - 1)"
     }
 
-    var saHarmoniumKey: String {
+    static func harmoniumKey(_ midi: Int) -> String {
         let keys = [
             "Safed 1", "Kali 1", "Safed 2", "Kali 2", "Safed 3", "Safed 4",
             "Kali 3", "Safed 5", "Kali 4", "Safed 6", "Kali 5", "Safed 7",
         ]
-        return keys[((tonicMidi % 12) + 12) % 12]
+        return keys[((midi % 12) + 12) % 12]
     }
 
     init() {
