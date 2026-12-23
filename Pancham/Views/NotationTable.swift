@@ -175,6 +175,8 @@ private struct TableRow: View {
             LineNumber(text: line.label.isEmpty ? "\(number)" : line.label,
                        isLooped: playback.loopedStep != nil && composition.step(playing: row) == playback.loopedStep,
                        isHovered: overGutter) { actions.onLoop(row) }
+        } else {
+            Color.clear         // keeps the words in line with the swaras above them
         }
     }
 }

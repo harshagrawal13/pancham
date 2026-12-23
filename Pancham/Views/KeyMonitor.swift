@@ -16,6 +16,8 @@ struct KeyMonitor: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            // A new window hands the keys to its first text field, the search. They belong to the page.
+            DispatchQueue.main.async { [weak self] in self?.window?.makeFirstResponder(nil) }
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = window == nil ? nil : NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self, let window = self.window, event.window === window, window.attachedSheet == nil,

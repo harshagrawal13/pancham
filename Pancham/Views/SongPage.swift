@@ -135,8 +135,8 @@ private struct SongHead: View {
     }
 
     private var fields: some View {
-        HStack(alignment: .bottom, spacing: 22) {
-            field("Raag", "Yaman", $composition.raga, width: 130)
+        HStack(alignment: .bottom, spacing: 16) {
+            field("Raag", "Yaman", $composition.raga, width: 110)
             labelled("Taal") {
                 Picker("Taal", selection: Binding { composition.taal } set: { composition.changeTaal(to: $0) }) {
                     ForEach(TaalID.allCases) { Text($0.displayName).tag($0) }
@@ -144,7 +144,7 @@ private struct SongHead: View {
                 .labelsHidden()
                 .fixedSize()
             }
-            field("Laya", "Madhya", $composition.laya, width: 90)
+            field("Laya", "Madhya", $composition.laya, width: 80)
             field("Tempo", "120", Binding { composition.bpm } set: { composition.bpm = String($0.filter(\.isNumber).prefix(3)) }, width: 48)
             labelled("Form") {
                 Picker("Form", selection: Binding { composition.form } set: { composition.changeForm(to: $0) }) {

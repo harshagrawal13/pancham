@@ -31,7 +31,7 @@ struct LoginView: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 if step == .email {
-                    TextField("you@example.com", text: $email)
+                    TextField("Email", text: $email, prompt: Text(verbatim: "you@example.com"))
                         .font(Theme.ui(17))
                         .ruledField(isFocused: focusedField == .email)
                         .focused($focusedField, equals: .email)

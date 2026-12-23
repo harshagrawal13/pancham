@@ -28,9 +28,9 @@ struct SoundBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             if writer.isWriting {
-                SwaraPad(writer: writer, onDone: onDone)
+                SwaraPad(writer: writer, onDone: onDone).fixedSize()
             } else {
-                controls
+                controls.fixedSize()        // the title gives way, not the names of the sounds
             }
         }
         .padding(.leading, 24)
@@ -383,6 +383,7 @@ private struct SwaraPad: View {
                 .font(Theme.ui(14))
                 .foregroundStyle(Theme.soft)
                 .lineLimit(2)
+                .frame(width: 150, alignment: .leading)
             HStack(spacing: 0) {
                 ForEach(Array("SRGMPDN-"), id: \.self) { key in
                     PadKey(key: key) {
