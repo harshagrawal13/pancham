@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The middle of the riyaz: the alankar being sung, the tanpura and voice, or how the last session went.
+/// The middle of the riyaz: the alankar being sung, the tanpura and voice, or how it has gone.
 struct RiyazStage: View {
     let session: RiyazSession
 
@@ -12,7 +12,10 @@ struct RiyazStage: View {
                     .foregroundStyle(Theme.soft)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if session.page == .breakdown, let breakdown = session.breakdown {
-                BreakdownView(breakdown: breakdown, tempo: Int(session.playback.effectiveBPM)) { session.playback.tempoOverride = Double($0) }
+                BreakdownView(breakdown: breakdown, tempo: Int(session.playback.effectiveBPM), isLatest: session.isLatest,
+                              onBack: session.showPractice) { session.playback.tempoOverride = Double($0) }
+            } else if session.page == .practice {
+                PracticeView(log: session.log, onOpen: session.show)
             } else if session.page == .tanpura {
                 TanpuraView(tuner: session.tuner)
             } else {

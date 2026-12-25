@@ -60,9 +60,11 @@ struct LibraryEditor: View {
         self.session = session
         self.prefs = prefs
         let playback = PlaybackEngine()
-        self._ws = State(initialValue: LibraryWorkspace(session: session, account: account))
+        let ws = LibraryWorkspace(session: session, account: account)
+        self._ws = State(initialValue: ws)
         self._playback = State(initialValue: playback)
-        self._riyaz = State(initialValue: RiyazSession(playback: playback, tuner: TunerEngine()))
+        self._riyaz = State(initialValue: RiyazSession(playback: playback, tuner: TunerEngine(),
+                                                       log: PracticeLog(folder: ws.storage.practiceRoot)))
     }
 
     /// The open song, once it can be played.
@@ -118,6 +120,7 @@ struct LibraryEditor: View {
             ws.engine.kick(after: .milliseconds(200))
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            riyaz.setAside()
             ws.flushEdits()
         }
         .sheet(item: $sheetRequest) { req in

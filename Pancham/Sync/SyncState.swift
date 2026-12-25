@@ -17,6 +17,8 @@ struct AccountStorage: Sendable {
     let root: URL
     var libraryRoot: URL { root.appendingPathComponent("library", isDirectory: true) }
     var globalRoot: URL { root.appendingPathComponent("global", isDirectory: true) }
+    /// Riyaz sessions, a file for each. They stay on this Mac: the server doesn't know them yet.
+    var practiceRoot: URL { root.appendingPathComponent("riyaz", isDirectory: true) }
     var stateFile: URL { root.appendingPathComponent("sync.json") }
     var lockFile: URL { root.appendingPathComponent("sync.lock") }
 

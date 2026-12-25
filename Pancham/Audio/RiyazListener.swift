@@ -25,6 +25,9 @@ final class RiyazListener {
     /// Matras of music so far, sung to or not.
     var matras: Int { stretches.reduce(0) { $0 + $1.played.matras.count } }
 
+    /// How long that music was, in seconds.
+    var seconds: Double { stretches.reduce(0) { $0 + $1.played.length } }
+
     /// Listens from now until `finish`, whenever `playback` plays.
     func start(with playback: PlaybackEngine, sa: @escaping () -> Int) async {
         guard state == .idle else { return }

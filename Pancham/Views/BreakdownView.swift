@@ -5,17 +5,23 @@ struct BreakdownView: View {
     let breakdown: Breakdown
     /// The tempo the next session will open at.
     let tempo: Int
+    /// An earlier session has no say in the next one's tempo.
+    let isLatest: Bool
+    let onBack: () -> Void
     let onTempo: (Int) -> Void
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 34) {
-                title
+                VStack(alignment: .leading, spacing: 6) {
+                    WordButton("All sessions", action: onBack)
+                    title
+                }
                 if let caveat = breakdown.caveat {
                     Text(caveat).font(Theme.ui(14)).foregroundStyle(Theme.soft)
                 }
                 if breakdown.score != nil {
-                    if let faster = breakdown.suggestedBPM { tempoChoice(faster) }
+                    if isLatest, let faster = breakdown.suggestedBPM { tempoChoice(faster) }
                     aspects
                     HStack(alignment: .top, spacing: 36) {
                         points("Work on next", breakdown.next)
@@ -28,7 +34,7 @@ struct BreakdownView: View {
                 }
             }
             .frame(maxWidth: 860, alignment: .leading)
-            .padding(EdgeInsets(top: 36, leading: 48, bottom: 48, trailing: 48))
+            .padding(EdgeInsets(top: 24, leading: 48, bottom: 48, trailing: 48))
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
