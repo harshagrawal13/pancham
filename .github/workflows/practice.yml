@@ -13,7 +13,11 @@ concurrency:
 
 jobs:
   draw:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
@@ -34,23 +38,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: practice
+          name: practice-${{ matrix.os }}
           path: /tmp/out
-
-  test:
-    runs-on: macos-26
-    timeout-minutes: 30
-    env:
-      HOMEBREW_NO_AUTO_UPDATE: "1"
-      HOMEBREW_NO_INSTALL_CLEANUP: "1"
-    steps:
-      - uses: actions/checkout@v6
-      - run: brew install xcodegen postgresql@18 postgrest dbmate
-      - run: xcodegen generate
-      - name: Take the faster sign-in server start from PR 13
-        run: git fetch --depth 1 origin claude/project-thread-0vou7f && git checkout FETCH_HEAD -- server
-      - name: Build the app and run its tests
-        run: |
-          set -o pipefail
-          xcodebuild test -project Pancham.xcodeproj -scheme Pancham -destination 'platform=macOS' \
-            -only-testing:PanchamTests | grep -vE '^(    |$)'
