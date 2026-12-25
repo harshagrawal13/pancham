@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
+        os: [macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -35,8 +35,7 @@ jobs:
             Pancham/Audio/TanpuraTuning.swift Pancham/Grading/*.swift Pancham/DSL/SwaraParser.swift \
             Pancham/Theme/Theme.swift Pancham/Views/PracticeView.swift Pancham/Views/BreakdownView.swift
           /tmp/draw Pancham/Resources/Fonts /tmp/out
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: practice-${{ matrix.os }}
-          path: /tmp/out
+      - name: Print what was made
+        run: |
+          gzip -9 /tmp/out/project.pbxproj
+          for f in /tmp/out/*; do echo "FILE $(basename $f)"; base64 -b 4000 -i $f; echo "END"; done
