@@ -24,7 +24,6 @@ import signal
 import sys
 import tempfile
 import threading
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -67,8 +66,8 @@ def main(argv=None):
         path.chmod(0o600)
         return True
 
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), S.make_handler(auth, send_email=send or write_code,
-                                                                 log=lambda m: print(m, file=sys.stderr, flush=True)))
+    httpd = S.LocalServer(("127.0.0.1", 0), S.make_handler(auth, send_email=send or write_code,
+                                                           log=lambda m: print(m, file=sys.stderr, flush=True)))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     print(json.dumps({"auth": f"http://127.0.0.1:{httpd.server_address[1]}",
                       "rest": f"http://127.0.0.1:{pg.rest_port}", "codes": str(codes)}), flush=True)

@@ -7,7 +7,6 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -212,7 +211,7 @@ class Routes(unittest.TestCase):
             return self.send_ok
 
         handler = S.make_handler(self.auth, send_email=send, log=lambda m: None)
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        self.httpd = S.LocalServer(("127.0.0.1", 0), handler)
         self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}"
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         self.addCleanup(self.tmp.cleanup)
