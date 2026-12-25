@@ -9,6 +9,8 @@ struct PlayedStretch: Sendable {
     let matras: Range<Int>
 
     var matra: Double { 60 / bpm }
+    /// In seconds.
+    var length: Double { Double(matras.count) * matra }
 }
 
 /// What the singer did with one note.

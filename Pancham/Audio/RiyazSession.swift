@@ -181,7 +181,7 @@ final class RiyazSession {
         let from = chosen
         show(.alankar)
         Task {
-            await listener.start(with: playback)
+            await listener.start(with: playback) { [weak self] in self?.sa ?? 61 }
             // Left while macOS was asking about the microphone.
             guard isOpen, isListening, page == .alankar else {
                 if isListening { listener.cancel(playback) }

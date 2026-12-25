@@ -16,6 +16,8 @@ enum Theme {
     /// The disc behind the matra being played.
     static let disc     = Color(day: 0xF2D9CD, night: 0x5A3022)
     static let good     = Color(day: 0x2E7D4F, night: 0x6FBF8F)
+    /// Away from the accent, which is close to red itself.
+    static let bad      = Color(day: 0xC21F3A, night: 0xFF6B7D)
 
     // The ruled table
     static let rule     = Color(day: 0x4A4844, night: 0x77746C)

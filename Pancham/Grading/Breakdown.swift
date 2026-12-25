@@ -311,7 +311,7 @@ private extension Breakdown.Move {
 
 /// The sitar is tuned in equal steps, the tanpura's overtones ask for slightly different ones, and a trained ear
 /// may follow either. Both are in tune, and so is anything between them.
-private enum InTune {
+enum InTune {
     private static let ranges: [Int: ClosedRange<Double>] = [
         0: 0...0, 2: 0...4, 4: -14...0, 5: -2...0, 7: 0...2, 9: -16...6, 11: -12...0,
     ]

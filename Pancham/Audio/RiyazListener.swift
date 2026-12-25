@@ -14,6 +14,10 @@ final class RiyazListener {
     /// Why the singer can't be heard. The session goes on without a grade.
     private(set) var trouble: Breakdown.Trouble?
 
+    /// How the notes just sung landed, shown while the music plays.
+    private(set) var marks = LiveMarks()
+
+    @ObservationIgnored private var watching: Task<Void, Never>?
     @ObservationIgnored private var microphone: Microphone?
     @ObservationIgnored private var stretches: [RecordedStretch] = []
     @ObservationIgnored private let live = LiveRecording()
@@ -22,11 +26,12 @@ final class RiyazListener {
     var matras: Int { stretches.reduce(0) { $0 + $1.played.matras.count } }
 
     /// Listens from now until `finish`, whenever `playback` plays.
-    func start(with playback: PlaybackEngine) async {
+    func start(with playback: PlaybackEngine, sa: @escaping () -> Int) async {
         guard state == .idle else { return }
         state = .listening
         trouble = nil
         stretches = []
+        marks = LiveMarks()
 
         if await AVCaptureDevice.requestAccess(for: .audio) {
             // The person may have finished while macOS was asking.
@@ -44,7 +49,38 @@ final class RiyazListener {
         }
         playback.onStretch = { [weak self] stretch in
             self?.keep()
-            if let stretch { live.begin(stretch) }
+            guard let stretch else { return }
+            live.begin(stretch)
+            self?.marks.begin(at: Int((stretch.matra - 1e-3).rounded(.up)))
+        }
+        if microphone != nil { watch(sa) }
+    }
+
+    /// Looks at the last half minute after every matra, or as often as the Mac can do so at half its ease.
+    private func watch(_ sa: @escaping () -> Int) {
+        watching = Task { [weak self] in
+            var seen: Range<Int>?
+            var pause = Duration.milliseconds(100)
+            while !Task.isCancelled {
+                try? await Task.sleep(for: pause)
+                pause = .milliseconds(100)
+                guard let self, !Task.isCancelled else { return }
+                guard let now = live.recent(LiveMarks.window), now.played.matras != seen else { continue }
+                seen = now.played.matras
+                var recent = [now], left = LiveMarks.window - now.played.length
+                for stretch in stretches.reversed() {
+                    guard left > 0, let part = stretch.last(left) else { break }
+                    recent.insert(part, at: 0)
+                    left -= part.played.length
+                }
+                guard LiveMarks.window - left >= LiveMarks.least else { continue }
+                let began = ContinuousClock.now, note = sa(), kept = stretches.count, looked = recent
+                let judged = await Task.detached(priority: .userInitiated) { SessionRecording(looked).judgeLatest(sa: note) }.value
+                // The music may have been stopped, or moved elsewhere, in the meantime.
+                guard !Task.isCancelled, state == .listening, stretches.count == kept else { continue }
+                marks.add(judged)
+                pause = max(pause, began.duration(to: .now))
+            }
         }
     }
 
@@ -68,6 +104,8 @@ final class RiyazListener {
     }
 
     private func close(_ playback: PlaybackEngine) {
+        watching?.cancel()
+        watching = nil
         keep()
         playback.onStretch = nil
         playback.onOutput = nil
@@ -100,15 +138,25 @@ private final class LiveRecording: @unchecked Sendable {
                 stretch = nil
                 (voice, played) = (TimedSound(), TimedSound())
             }
-            guard let stretch else { return nil }
-            let matra = 60 / stretch.bpm
-            let first = Int((stretch.matra - 1e-3).rounded(.up))
-            let last = Int(stretch.matra + (now - stretch.heardAt) / matra)
-            guard last > first else { return nil }
-            let zero = stretch.heardAt - stretch.matra * matra
-            return RecordedStretch(played: PlayedStretch(origin: zero, bpm: stretch.bpm, matras: first..<last),
-                                   voice: voice, sound: played)
+            return recorded(until: now)
         }
+    }
+
+    /// The last `seconds` of what is being played, as far as both sounds have come in.
+    func recent(_ seconds: Double) -> RecordedStretch? {
+        lock.withLock { recorded(until: min(voice.end, played.end) - LiveMarks.delay)?.last(seconds) }
+    }
+
+    /// The matras that had been played by `now`.
+    private func recorded(until now: Double) -> RecordedStretch? {
+        guard let stretch else { return nil }
+        let matra = 60 / stretch.bpm
+        let first = Int((stretch.matra - 1e-3).rounded(.up))
+        let last = Int(stretch.matra + (now - stretch.heardAt) / matra)
+        guard last > first else { return nil }
+        let zero = stretch.heardAt - stretch.matra * matra
+        return RecordedStretch(played: PlayedStretch(origin: zero, bpm: stretch.bpm, matras: first..<last),
+                               voice: voice, sound: played)
     }
 
     func addVoice(_ samples: UnsafeBufferPointer<Float>, at time: Double) {

@@ -6,7 +6,7 @@ struct TimedSound: Sendable {
     private(set) var samples: [Float] = []
     /// Where each buffer began, in samples, and when, in seconds on the host's clock.
     private var marks: [(sample: Int, time: Double)] = []
-    private var end = 0.0
+    private(set) var end = 0.0
 
     mutating func add(_ buffer: UnsafeBufferPointer<Float>, at time: Double) {
         guard !buffer.isEmpty else { return }
@@ -16,6 +16,17 @@ struct TimedSound: Sendable {
         marks.append((samples.count, time))
         samples.append(contentsOf: buffer)
         end = time + Double(buffer.count) / EchoCanceller.sampleRate
+    }
+
+    /// Only what was heard from `time` on, or a buffer more.
+    func tail(from time: Double) -> TimedSound {
+        guard let first = marks.lastIndex(where: { $0.time <= time }), first > 0 else { return self }
+        var out = TimedSound()
+        let sample = marks[first].sample
+        out.samples = Array(samples[sample...])
+        out.marks = marks[first...].map { ($0.sample - sample, $0.time) }
+        out.end = end
+        return out
     }
 
     /// The sound from `start` on, at exactly 16 kHz by the host's clock.
@@ -54,6 +65,16 @@ struct RecordedStretch: Sendable {
     let voice: TimedSound
     /// What the app sent to the speaker.
     let sound: TimedSound
+
+    /// The last `seconds` of it. Nil when no whole matra is among them.
+    func last(_ seconds: Double) -> RecordedStretch? {
+        let end = played.matras.upperBound
+        let first = max(played.matras.lowerBound, end - Int(seconds / played.matra))
+        guard first < end else { return nil }
+        let from = played.origin + Double(first) * played.matra - 1
+        return RecordedStretch(played: PlayedStretch(origin: played.origin, bpm: played.bpm, matras: first..<end),
+                               voice: voice.tail(from: from), sound: sound.tail(from: from))
+    }
 }
 
 /// Everything recorded in a session, ready to be judged.
@@ -65,6 +86,19 @@ struct SessionRecording {
     }
 
     func judge(sa: Int) -> [JudgedNote] {
+        guard let (track, placed) = heard() else { return [] }
+        return placed.flatMap { NoteJudge.judge(track, sa: sa, stretch: $0) }
+    }
+
+    /// The notes of the last stretch, while it is still being recorded. The ones before it only help to tell the
+    /// singer from the app.
+    func judgeLatest(sa: Int) -> [JudgedNote] {
+        guard let (track, placed) = heard(whileRecording: true), let latest = placed.last else { return [] }
+        return NoteJudge.judge(track, sa: sa, stretch: latest)
+    }
+
+    /// The singer's pitch, and where in it each stretch falls.
+    private func heard(whileRecording: Bool = false) -> (PitchTrack, [PlayedStretch])? {
         // All in one row, so that the way the app's sound reaches the microphone is learnt from the whole session.
         var voice: [Float] = [], sound: [Float] = []
         var placed: [PlayedStretch] = []
@@ -72,14 +106,16 @@ struct SessionRecording {
             let played = stretch.played
             let start = played.origin + Double(played.matras.lowerBound) * played.matra - 0.5
             // Long enough for a singer who comes in late.
-            let count = Int((Double(played.matras.count) * played.matra + 1.5) * EchoCanceller.sampleRate)
+            var count = Int((Double(played.matras.count) * played.matra + 1.5) * EchoCanceller.sampleRate)
+            // One of the two sounds without the other would be taken for a singer.
+            if whileRecording { count = min(count, Int((min(stretch.voice.end, stretch.sound.end) - start) * EchoCanceller.sampleRate)) }
+            guard count > 0 else { return nil }
             let offset = Double(voice.count) / EchoCanceller.sampleRate
             placed.append(PlayedStretch(origin: played.origin - start + offset, bpm: played.bpm, matras: played.matras))
             voice += stretch.voice.aligned(from: start, count: count)
             sound += stretch.sound.aligned(from: start, count: count)
         }
-        guard !voice.isEmpty else { return [] }
-        let track = PitchTrack(EchoCanceller.cancel(recording: voice, played: sound))
-        return placed.flatMap { NoteJudge.judge(track, sa: sa, stretch: $0) }
+        guard !voice.isEmpty else { return nil }
+        return (PitchTrack(EchoCanceller.cancel(recording: voice, played: sound)), placed)
     }
 }
