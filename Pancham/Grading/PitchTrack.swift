@@ -6,7 +6,20 @@ import Foundation
 struct PitchTrack: Sendable {
     static let step = 0.01
 
+    /// The quietest moments: they show the room, and how much of the app's sound was left in.
+    struct Quiet: Sendable {
+        var room = Float.infinity
+        /// What is left of the app's sound, as a share of what was taken out.
+        var leak = Float.infinity
+
+        /// The quieter of the two. It is slowly forgotten, because rooms and volumes change.
+        func updated(with other: Quiet) -> Quiet {
+            Quiet(room: min(room * 1.01, other.room), leak: min(leak * 1.01, other.leak))
+        }
+    }
+
     var pitches: [Double?]
+    private(set) var quiet = Quiet()
 
     private static let hop = Int(EchoCanceller.sampleRate * step)
     /// Short, so that a slide into a note isn't blurred into the note.
@@ -23,15 +36,16 @@ struct PitchTrack: Sendable {
         self.pitches = pitches
     }
 
-    init(_ sound: EchoCanceller.Result) {
+    /// `known` is what a quieter moment before this sound has shown.
+    init(_ sound: EchoCanceller.Result, quiet known: Quiet = Quiet()) {
         let voice = Self.highPassed(sound.voice), echo = Self.highPassed(sound.echo)
         let frames = voice.count / Self.hop
         let loudness = Self.power(voice, frames), leak = Self.power(echo, frames)
 
-        // The quietest moments show the room, and how much of the app's sound was left in.
-        let room = Self.low(loudness.filter { $0 > 0 }, 0.05)
+        let room = min(known.room, Self.low(loudness.filter { $0 > 0 }, 0.05))
         let audible = leak.indices.filter { leak[$0] > 1e-8 }
-        let left = Self.low(audible.map { loudness[$0] / leak[$0] }, 0.08)
+        let left = min(known.leak, Self.low(audible.map { loudness[$0] / leak[$0] }, 0.08))
+        quiet = Quiet(room: room, leak: left)
         let present = (0..<frames).map { t in
             loudness[t] > max(2.5e-6, room * 8) && loudness[t] > left * leak[t] * 10
         }

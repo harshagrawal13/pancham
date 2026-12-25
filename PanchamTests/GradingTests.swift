@@ -217,22 +217,23 @@ final class GradingTests: XCTestCase {
         let alone = judged(nobody)
         XCTAssertTrue(alone.allSatisfy { if case .unheard = $0.outcome { true } else { false } }, "the sitar must never be graded")
 
-        /// The marks as they build up, from no more than had been recorded by then.
-        func live(_ voice: [Float]) -> LiveMarks {
+        /// The marks as they build up, from no more than had been recorded by then: looks taken while a note is still
+        /// being sung.
+        func live(_ voice: [Float], every step: Int = 1) -> (marks: LiveMarks, everShown: Set<Int>) {
             let whole = recorded(voice)
-            var marks = LiveMarks()
+            var judge = LiveJudge(), marks = LiveMarks(), shown: Set<Int> = []
             marks.begin(at: start)
-            for end in stride(from: start + 8, through: matras.upperBound, by: 4) {
-                let until = 100 + Double(end - start) * Self.matra + LiveMarks.delay
-                let now = RecordedStretch(played: PlayedStretch(origin: whole.played.origin, bpm: 80, matras: start..<end),
-                                          voice: whole.voice.head(until: until), sound: whole.sound.head(until: until))
-                guard let recent = now.last(LiveMarks.window) else { continue }
-                marks.add(SessionRecording([recent]).judgeLatest(sa: Self.sa))
+            for end in stride(from: start + 3, to: matras.upperBound, by: step) {
+                let now = 100 + (Double(end - start) + 0.7) * Self.matra
+                let recent = RecordedStretch(played: PlayedStretch(origin: whole.played.origin, bpm: 80, matras: start..<end),
+                                             voice: whole.voice.part(until: now), sound: whole.sound.part(until: now))
+                marks.add(judge.listen(to: recent, until: now, sa: Self.sa) ?? [])
+                shown.formUnion(notes.map(\.start).filter { marks[$0] != nil })
             }
-            return marks
+            return (marks, shown)
         }
         let flatPa = Self.line(Singer(off: { note, _ in note.swar == 7 ? -55 : 0 }, wobble: 8), matras)
-        let marks = live(tone({ flatPa[Int($0 / PitchTrack.step)] }, [0.6, 1, 0.7, 0.3, 0.2]))
+        let (marks, _) = live(tone({ flatPa[Int($0 / PitchTrack.step)] }, [0.6, 1, 0.7, 0.3, 0.2]), every: 2)
         let shown = notes.compactMap { note in marks[note.start].map { (note.swar, $0) } }
         XCTAssertGreaterThanOrEqual(shown.count, notes.count * 7 / 10)
         XCTAssertTrue(marks.isHearing)
@@ -240,8 +241,8 @@ final class GradingTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(pa.filter { $0.1 == .low }.count * 10, pa.count * 8)
         XCTAssertGreaterThanOrEqual(others.filter { $0.1 == .inTune }.count * 10, others.count * 9)
 
-        let silent = live(nobody)
-        XCTAssertTrue(notes.allSatisfy { silent[$0.start] == nil }, "the sitar must never turn a note green")
+        let (silent, everShown) = live(nobody)
+        XCTAssertTrue(everShown.isEmpty, "the sitar must never turn a note green")
         XCTAssertTrue(silent.isDeaf)
     }
 
@@ -250,7 +251,7 @@ final class GradingTests: XCTestCase {
         let judged = NoteJudge.judge(PitchTrack(pitches: Self.line(Singer(), part)), sa: Self.sa, stretch: Self.stretch(part))
         var marks = LiveMarks()
         marks.begin(at: start)
-        marks.add(judged)
+        marks.add(judged.map { .init(start: $0.note.start, mark: LiveMark($0), isOver: true) })
         XCTAssertEqual(marks[start + 2], .inTune)
         XCTAssertEqual(marks[start + 6], .inTune)
         marks.begin(at: start + 4)
@@ -276,15 +277,12 @@ final class GradingTests: XCTestCase {
 }
 
 private extension TimedSound {
-    /// What had been recorded by `time`.
-    func head(until time: Double) -> TimedSound {
+    /// The last seconds of what had been recorded by `time`.
+    func part(until time: Double) -> TimedSound {
         var out = TimedSound()
-        let samples = aligned(from: 100, count: Int((time - 100) * EchoCanceller.sampleRate))
-        samples.withUnsafeBufferPointer { all in
-            for from in stride(from: 0, to: all.count - 512, by: 512) {
-                out.add(UnsafeBufferPointer(rebasing: all[from..<(from + 512)]), at: 100 + Double(from) / EchoCanceller.sampleRate)
-            }
-        }
+        let from = max(100, time - LiveJudge.window - 0.5)
+        let samples = aligned(from: from, count: Int((time - from) * EchoCanceller.sampleRate))
+        samples.withUnsafeBufferPointer { out.add($0, at: from) }
         return out
     }
 }
