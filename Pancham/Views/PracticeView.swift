@@ -162,7 +162,7 @@ private struct SessionRow: View {
     @State private var hovering = false
 
     var body: some View {
-        Button { session.breakdown.map(onOpen) } label: {
+        Button { if let breakdown = session.breakdown { onOpen(breakdown) } } label: {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(session.start.formatted(date: .omitted, time: .shortened))
@@ -250,6 +250,7 @@ private struct PracticeTrend: View {
         // Never less than two weeks, so that two sessions of one day don't look like a long climb.
         let first = min(points[0].session.start, .now - 14 * Self.day)
         let isLong = Date.now.timeIntervalSince(first) > 120 * Self.day
+        let dates: Date.FormatStyle = isLong ? .dateTime.month(.abbreviated) : .dateTime.day().month(.abbreviated)
         return Chart {
             ForEach(points) { point in
                 LineMark(x: .value("Day", point.session.start), y: .value(measure.rawValue, point.value))
@@ -266,7 +267,7 @@ private struct PracticeTrend: View {
         .chartYScale(domain: scale(points.map(\.value)))
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 6)) { _ in
-                AxisValueLabel(format: isLong ? .dateTime.month(.abbreviated) : .dateTime.day().month(.abbreviated))
+                AxisValueLabel(format: dates)
                     .font(Theme.ui(13))
                     .foregroundStyle(Theme.soft)
             }
@@ -286,7 +287,7 @@ private struct PracticeTrend: View {
                         pointed = points.min { distance($0, x, chart) < distance($1, x, chart) }?.id
                     }
                     .onTapGesture {
-                        points.first { $0.id == pointed }?.session.breakdown.map(onOpen)
+                        if let breakdown = points.first(where: { $0.id == pointed })?.session.breakdown { onOpen(breakdown) }
                     }
             }
         }
