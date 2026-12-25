@@ -40,3 +40,6 @@ jobs:
         run: |
           gzip -9 /tmp/out/project.pbxproj
           for f in /tmp/out/*; do echo "FILE $(basename $f)"; base64 -b 4000 -i $f; echo "END"; done
+      - name: Build the app
+        if: matrix.os == 'macos-26'
+        run: xcodebuild build -quiet -project Pancham.xcodeproj -scheme Pancham -destination 'platform=macOS'

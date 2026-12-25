@@ -116,7 +116,7 @@ struct PracticeView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(sessions == 0)
+        .allowsHitTesting(sessions > 0)          // disabling it would fade the number
         .accessibilityLabel(day.formatted(date: .long, time: .omitted))
         .accessibilityValue(sessions == 0 ? "No riyaz" : "\(sessions) \(sessions == 1 ? "session" : "sessions")")
         .accessibilityAddTraits(isChosen ? .isSelected : [])
@@ -184,7 +184,7 @@ private struct SessionRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(session.breakdown == nil)
+        .allowsHitTesting(session.breakdown != nil)
         .onHover { hovering = $0 }
     }
 }
@@ -263,7 +263,7 @@ private struct PracticeTrend: View {
                 }
             }
         }
-        .chartXScale(domain: first...Date.now, range: .plotDimension(padding: 8))
+        .chartXScale(domain: first...Date.now, range: .plotDimension(startPadding: 8, endPadding: 28))
         .chartYScale(domain: scale(points.map(\.value)))
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 6)) { _ in
