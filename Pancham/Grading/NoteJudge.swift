@@ -9,8 +9,6 @@ struct PlayedStretch: Sendable {
     let matras: Range<Int>
 
     var matra: Double { 60 / bpm }
-    /// In seconds.
-    var length: Double { Double(matras.count) * matra }
 }
 
 /// What the singer did with one note.
@@ -66,7 +64,8 @@ enum NoteJudge {
     static let shortestNote = 0.25
     private static let step = PitchTrack.step
 
-    static func judge(_ track: PitchTrack, sa: Int, stretch: PlayedStretch) -> [JudgedNote] {
+    /// `until` is where the track ends when the last note is still being sung.
+    static func judge(_ track: PitchTrack, sa: Int, stretch: PlayedStretch, until: Double = .infinity) -> [JudgedNote] {
         var notes = AlankarSession.notes.filter {
             stretch.matras.contains($0.start) && stretch.matras.contains($0.start + $0.matras - 1)
         }
@@ -91,7 +90,7 @@ enum NoteJudge {
 
         var judged = notes.indices.map { i -> JudgedNote in
             guard let begin = onsets[i] else { return JudgedNote(note: notes[i], bpm: stretch.bpm, outcome: .unheard) }
-            let due = starts[i] + usual + Double(notes[i].matras) * stretch.matra
+            let due = min(until, starts[i] + usual + Double(notes[i].matras) * stretch.matra)
             let isLast = i + 1 == notes.count || notes[i + 1].previous == nil
             let end = isLast ? due : (onsets[i + 1] ?? due)
             return JudgedNote(note: notes[i], bpm: stretch.bpm, outcome: outcome(voice, notes[i], from: begin, to: end))

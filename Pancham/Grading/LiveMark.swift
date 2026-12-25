@@ -24,20 +24,21 @@ enum LiveMark: Equatable, Sendable {
 
 /// The marks of the notes sung so far, each under the matra it starts on.
 struct LiveMarks: Equatable, Sendable {
-    /// Each look covers this much, as the breakdown's do: with less, the app's own sound can't be told from the singer.
-    static let window = 30.0
-    /// And with less than this it isn't tried.
-    static let least = 6.0
-    /// The end of a note reaches the ear, the singer and the microphone this much later.
-    static let delay = 0.25
-    /// A later look knows more about the notes just sung. Those before them stay as they were shown.
-    private static let settling = 4
+    /// One note as it was last heard.
+    struct Look: Sendable {
+        let start: Int
+        /// Nil when it wasn't heard clearly, or when it is too early to say.
+        let mark: LiveMark?
+        /// Whether its time is up, so that silence means it wasn't sung.
+        let isOver: Bool
+    }
+
     /// This many notes in a row with nothing heard is more than a breath.
     private static let quiet = 8
 
     private var marks: [Int: LiveMark] = [:]
-    /// The notes judged one after another without hearing the singer.
-    private(set) var unheard = 0
+    /// The notes gone by one after another without hearing the singer.
+    private var unheard = 0
     private var newest = -1
 
     subscript(matra: Int) -> LiveMark? { marks[matra] }
@@ -52,13 +53,16 @@ struct LiveMarks: Equatable, Sendable {
         unheard = 0
     }
 
-    mutating func add(_ judged: [JudgedNote]) {
-        guard let last = judged.last?.note.start else { return }
-        for note in judged where note.note.start > min(newest, last - Self.settling) {
-            let at = note.note.start, mark = LiveMark(note)
-            if let mark { marks[at] = mark }
-            if at > newest { unheard = mark == nil ? unheard + 1 : 0 }
+    /// A later look knows more about the notes it covers.
+    mutating func add(_ looks: [Look]) {
+        for look in looks {
+            marks[look.start] = look.mark
+            if look.mark != nil {
+                unheard = 0
+            } else if look.isOver, look.start > newest {
+                unheard += 1
+            }
+            if look.isOver { newest = max(newest, look.start) }
         }
-        newest = max(newest, last)
     }
 }

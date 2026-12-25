@@ -134,8 +134,8 @@ private func heights(of phrase: [String]) -> [Int] {
 }
 
 /// The phrase as it rises and falls: each swara stands as high as it sounds, and a disc moves to the one to sing.
-/// In aakar the line is what to follow, with the names small beside it. A note that has been sung turns green, or red
-/// with an arrow towards the pitch. The phrase before stays in view for its last notes, which are only marked then.
+/// In aakar the line is what to follow, with the names small beside it. A note turns green while it is being sung, or
+/// red with an arrow towards the pitch. The phrase before stays in view, because its last note may only be marked then.
 private struct PhraseView: View {
     let pass: AlankarPass
     let phrase: Int
@@ -166,13 +166,15 @@ private struct PhraseView: View {
             }
             let points = heights(of: notes).enumerated().map { place($0.offset, $0.element) }
             let start = pass.start + pass.phrases[..<phrase].reduce(0) { $0 + $1.count }
+            // A held note is marked where it begins.
+            let sounding = start + (notes.indices.prefix(note + 1).last { notes[$0] != "-" } ?? note)
             let behind = heights(of: before).enumerated().map { place($0.offset - before.count - 1, $0.element) }
             let ahead = heights(of: coming).enumerated().map { place(notes.count + 1 + $0.offset, $0.element) }
 
             ZStack {
                 if points.indices.contains(note) {
                     Circle()
-                        .fill(Theme.disc)
+                        .fill(marks[sounding].map { color($0).opacity(0.24) } ?? Theme.disc)
                         .frame(width: isAakar ? 26 : size * 1.55, height: isAakar ? 26 : size * 1.55)
                         .position(points[note])
                         .animation(.easeOut(duration: 0.07), value: points[note])
@@ -184,7 +186,7 @@ private struct PhraseView: View {
                     ForEach(points.indices, id: \.self) { i in
                         let mark = marks[start + i]
                         dot(mark).position(points[i])
-                        name(notes[i], i == note ? Theme.ink : mark.map(color) ?? Theme.soft, step).position(x: points[i].x, y: points[i].y + 34)
+                        name(notes[i], mark.map(color) ?? (i == note ? Theme.ink : Theme.soft), step).position(x: points[i].x, y: points[i].y + 34)
                         arrow(mark, 15).position(x: points[i].x, y: points[i].y - 24)
                     }
                     ForEach(behind.indices, id: \.self) { i in
@@ -204,7 +206,8 @@ private struct PhraseView: View {
                     ForEach(notes.indices, id: \.self) { i in
                         let mark = marks[start + i]
                         swara(notes[i], size, mark.map(color) ?? Theme.ink).position(points[i])
-                        arrow(mark, 18).position(x: points[i].x, y: points[i].y - size * 0.95)
+                        // Clear of the disc, and of the matras above a small swara.
+                        arrow(mark, 18).position(x: points[i].x, y: points[i].y - size * 0.75 - 15)
                     }
                     ForEach(before.indices, id: \.self) { i in
                         let mark = marks[start - before.count + i]
