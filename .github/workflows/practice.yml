@@ -1,0 +1,44 @@
+name: Practice calendar (temporary)
+
+on:
+  push:
+    branches: [claude/project-thread-6rc2wi]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: practice
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@v6
+      - run: brew install xcodegen postgresql@18 postgrest dbmate
+      - run: xcodegen generate
+      - name: Draw the page
+        run: |
+          mkdir -p /tmp/out && cp Pancham.xcodeproj/project.pbxproj /tmp/out/
+          swiftc -swift-version 5 -target arm64-apple-macos15.0 -o /tmp/draw .github/practice/main.swift \
+            Pancham/Sync/*.swift Pancham/App/LibraryWorkspace.swift Pancham/App/Library.swift Pancham/App/Preferences.swift \
+            Pancham/Document/*.swift Pancham/Audio/Alankar.swift Pancham/Audio/EventCursor.swift Pancham/Audio/TablaTheka.swift \
+            Pancham/Audio/TanpuraTuning.swift Pancham/Grading/*.swift Pancham/DSL/SwaraParser.swift \
+            Pancham/Theme/Theme.swift Pancham/Views/PracticeView.swift Pancham/Views/BreakdownView.swift
+          /tmp/draw Pancham/Resources/Fonts /tmp/out
+      - name: Build the app and run its tests
+        if: always()
+        run: |
+          set -o pipefail
+          xcodebuild test -project Pancham.xcodeproj -scheme Pancham -destination 'platform=macOS' \
+            -only-testing:PanchamTests | grep -vE '^(    |$)'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: practice
+          path: /tmp/out
