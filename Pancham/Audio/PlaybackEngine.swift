@@ -534,25 +534,25 @@ final class PlaybackEngine {
         startScheduler(from: targetTime)
     }
 
-    /// Stays on one step until told otherwise. Music that is on that step carries on from the same matra; on any
-    /// other, it moves there.
+    /// Stays on one step until told otherwise. Music that is on that step carries on from the same matra, without
+    /// missing a beat; on any other, it moves there.
     func loop(_ step: Int?) {
         guard step != loopedStep else { return }
         let playing = isPlaying && countdown == nil
-        let beat = 60 / effectiveBPM
+        let asked = DispatchTime.now()
         let offset = playing ? currentPlaybackOffset() : pausedOffset
-        let place = current, placeStep = currentStep
+        let place = compiled.place(at: offset)
         loopedStep = step
         guard let comp = activeComposition else { return }
-        compiled = Self.compile(composition: comp, bpm: effectiveBPM, tonic: tonicMidi, beat: self.beat, loopedStep: step)
-        guard let target = step ?? placeStep else { return }
-        let cell = target == placeStep ? place?.cell ?? 0 : 0
-        guard let start = compiled.timeFor(stepIndex: target, cell: cell, now: 0) else { return }
-        pausedOffset = start + (target == placeStep ? offset.truncatingRemainder(dividingBy: beat) : 0)
+        compiled = Self.compile(composition: comp, bpm: effectiveBPM, tonic: tonicMidi, beat: beat, loopedStep: step)
+        guard let target = step ?? place?.step else { return }
+        let carriesOn = target == place?.step
+        guard let start = compiled.timeFor(stepIndex: target, cell: carriesOn ? place?.cell ?? 0 : 0, now: 0) else { return }
+        pausedOffset = start + (carriesOn ? place?.elapsed ?? 0 : 0)
         if playing {
             cancelScheduler()
             silenceAllNotes()
-            startScheduler(from: pausedOffset)
+            startScheduler(from: pausedOffset, at: carriesOn ? asked : nil)
         }
     }
 
@@ -713,11 +713,14 @@ final class PlaybackEngine {
         }
     }
 
-    private func startScheduler(from offset: Double) {
+    /// The first sound comes a moment after this is called. `moment` is when the music was at `offset`, if that has
+    /// already passed: it then keeps its beat, and only what fell in between is played late.
+    private func startScheduler(from offset: Double, at moment: DispatchTime? = nil) {
         cancelScheduler()
         let gen = schedulerGeneration
         let timeline = compiled
-        let startHost = DispatchTime.now() + Self.quiet + 0.005
+        let firstSound = DispatchTime.now() + Self.quiet + 0.005
+        let startHost = moment ?? firstSound
         playbackStartHostTime = startHost
         playbackStartOffset = offset
         onStretch?(Stretch(heardAt: AVAudioTime.seconds(forHostTime: startHost.rawValue) + engine.outputNode.presentationLatency,
@@ -747,7 +750,7 @@ final class PlaybackEngine {
 
         midiQueue.async { [weak self] in
             for pitch in midNotes {
-                sitar.schedule(.on(pitch, 96), at: sitar.sampleTime(at: startHost))
+                sitar.schedule(.on(pitch, 96), at: sitar.sampleTime(at: firstSound))
             }
 
             let timer = DispatchSource.makeTimerSource(flags: .strict, queue: self?.midiQueue)
@@ -761,7 +764,7 @@ final class PlaybackEngine {
                 let elapsed = startHost.secondsAgo
 
                 soundCursor.advance(to: elapsed + Self.lead) { action, time in
-                    let due = startHost + time
+                    let due = max(startHost + time, firstSound)
                     switch action {
                     case .noteOn(let pitch, let velocity):
                         sitar.schedule(.on(pitch, velocity), at: sitar.sampleTime(at: due))
@@ -873,6 +876,15 @@ final class PlaybackEngine {
         var totalDuration: Double = 0
         /// When each cell starts, once for every time its step is played.
         var cellStartTimes: [String: [Double]] = [:]
+
+        /// The cell being played at `time`, and how long it has been playing.
+        func place(at time: Double) -> (step: Int, cell: Int, elapsed: Double)? {
+            for event in events.reversed() {
+                guard case .highlight(let cursor, let step) = event.action, event.time <= time + 1e-6 else { continue }
+                return (step, cursor.cell, max(0, time - event.time))
+            }
+            return nil
+        }
 
         /// Stays in the repeat being played at `now`; any other step starts from its first time through.
         func timeFor(stepIndex: Int, cell: Int, now: Double) -> Double? {
