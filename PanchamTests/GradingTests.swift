@@ -179,9 +179,10 @@ final class GradingTests: XCTestCase {
         let played = tone({ t in
             let at = start + Int(t / Self.matra)
             return notes.first { $0.start <= at && at < $0.start + $0.matras }.map { Double(Self.sa + $0.swar) }
-        }, [1, 0.8, 0.6, 0.5, 0.4, 0.3], decay: 2).enumerated().map { i, sample in
+        }, [1, 0.8, 0.6, 0.5, 0.4, 0.3], decay: 2).enumerated().map { i, sample -> Float in
             // The drum on every beat.
-            sample + Float.random(in: -0.2...0.2) * Float(exp(-(Double(i) / 16_000).truncatingRemainder(dividingBy: Self.matra) * 40))
+            let since = (Double(i) / 16_000).truncatingRemainder(dividingBy: Self.matra)
+            return sample + Float.random(in: -0.2...0.2) * Float(exp(-since * 40))
         }
         // Nobody holds a note so still that it stays in step with a string.
         let line = Self.line(Singer(short: { $0.swar == 7 ? 200 : 0 }, off: { [-14, 9, -4, 15, 3][$1 % 5] }, wobble: 8), matras)
@@ -190,8 +191,10 @@ final class GradingTests: XCTestCase {
 
         func judged(_ voice: [Float]) -> [JudgedNote] {
             // The speaker's delay, and a wall that sends the sound back.
-            let heard = (0..<count).map { i in
-                voice[i] + (i >= 900 ? played[i - 900] : 0) + (i >= 1500 ? 0.4 * played[i - 1500] : 0) + Float.random(in: -0.0005...0.0005)
+            let heard = (0..<count).map { i -> Float in
+                let direct: Float = i >= 900 ? played[i - 900] : 0
+                let echo: Float = i >= 1500 ? 0.4 * played[i - 1500] : 0
+                return voice[i] + direct + echo + Float.random(in: -0.0005...0.0005)
             }
             func timed(_ sound: [Float], rate: Double) -> TimedSound {
                 var out = TimedSound()
