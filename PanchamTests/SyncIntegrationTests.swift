@@ -798,6 +798,11 @@ final class SyncIntegrationTests: XCTestCase {
     }
 }
 
+struct BackendMissing: Error, CustomStringConvertible {
+    let reason: String
+    var description: String { reason }
+}
+
 /// server/dev_stack.py as a child process: it prints one JSON line when ready and cleans up when
 /// its stdin closes.
 final class Backend {
@@ -830,7 +835,10 @@ final class Backend {
               let codes = info["codes"]
         else {
             process.terminate()
-            throw XCTSkip("server/dev_stack.py didn't start (needs: brew install postgresql@18 postgrest dbmate)")
+            let reason = "server/dev_stack.py didn't start (needs: brew install postgresql@18 postgrest dbmate)"
+            // On GitHub a missing backend fails the run, so it can't pass by skipping these tests.
+            if ProcessInfo.processInfo.environment["PANCHAM_REQUIRE_BACKEND"] != nil { throw BackendMissing(reason: reason) }
+            throw XCTSkip(reason)
         }
         (authURL, restURL, self.codes) = (auth, rest, URL(fileURLWithPath: codes))
     }

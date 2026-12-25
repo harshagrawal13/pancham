@@ -52,14 +52,22 @@ class Contract(unittest.TestCase):
         return doc
 
     # --- migrations --------------------------------------------------------------
-    def test_migrations_roll_back_and_apply_again(self):
-        self.s.dbmate("rollback")
-        self.assertIn("Pending: 1", self.s.dbmate("status"))
-        self.s.dbmate("up")
+    def test_an_empty_database_rolls_back_and_applies_again(self):
+        s = stack.Stack().start()
+        self.addCleanup(s.stop)
+        s.dbmate("rollback")
+        self.assertIn("Pending: 1", s.dbmate("status"))
+        s.dbmate("up")
+        self.assertIn("Pending: 0", s.dbmate("status"))
+
+    def test_a_database_with_notations_refuses_to_roll_back(self):
+        doc = self.new_doc(self.alice)
+        with self.assertRaises(subprocess.CalledProcessError) as refused:
+            self.s.dbmate("rollback")
+        self.assertIn("refusing to undo", refused.exception.stderr + refused.exception.stdout)
         self.assertIn("Pending: 0", self.s.dbmate("status"))
-        self.s.psql("pancham", "notify pgrst, 'reload schema'")
-        time.sleep(0.5)
-        self.assertEqual(self.save(self.alice, str(uuid.uuid4()), 0)[0], 200)
+        status, rows = self.s.rest("GET", f"/docs?id=eq.{doc}&select=id", self.alice)
+        self.assertEqual((status, [r["id"] for r in rows]), (200, [doc]))
 
     # --- who gets in -------------------------------------------------------------
     def test_without_a_token_nothing_is_seen_or_written(self):

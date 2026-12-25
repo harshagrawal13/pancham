@@ -37,7 +37,12 @@ def free_port():
 
 
 def available():
-    return all(find(t) for t in ("initdb", "pg_ctl", "psql", "postgrest", "dbmate"))
+    """Whether the backend's tools are installed. With PANCHAM_REQUIRE_BACKEND set (as on GitHub), a missing
+    one is an error, so a run can't pass by skipping the database tests."""
+    missing = [t for t in ("initdb", "pg_ctl", "psql", "postgrest", "dbmate") if not find(t)]
+    if missing and os.environ.get("PANCHAM_REQUIRE_BACKEND"):
+        raise RuntimeError("PANCHAM_REQUIRE_BACKEND is set, but these are missing: " + ", ".join(missing))
+    return not missing
 
 
 class Stack:

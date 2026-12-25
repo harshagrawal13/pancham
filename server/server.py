@@ -24,6 +24,7 @@ import json
 import os
 import re
 import smtplib
+import socketserver
 import ssl
 import sys
 from email.message import EmailMessage
@@ -205,6 +206,15 @@ def make_handler(auth, *, send_email, log):
     return Handler
 
 
+class LocalServer(ThreadingHTTPServer):
+    """A ThreadingHTTPServer that doesn't look up its own host name when it starts. Nothing uses the name, and
+    the lookup can take half a minute on a Mac whose DNS doesn't answer for 127.0.0.1."""
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def build(env, *, admin=(), allow=(), data_dir, postgrest_conf, warn=True):
     """The Auth and the email sender, from explicit settings (the command line and the env file)."""
     admins = [e for e in (list(admin) + env.get("PANCHAM_ADMIN_EMAILS", "").split(",")) if e.strip()]
@@ -241,8 +251,8 @@ def main(argv=None):
     args = p.parse_args(argv)
     auth, send = build(load_env(args.env_file), admin=args.admin, allow=args.allow,
                        data_dir=args.data_dir, postgrest_conf=args.postgrest_conf)
-    httpd = ThreadingHTTPServer((args.host, args.port),
-                                make_handler(auth, send_email=send, log=print))
+    httpd = LocalServer((args.host, args.port),
+                        make_handler(auth, send_email=send, log=print))
     print(f"pancham sign-in on http://{args.host}:{args.port}", flush=True)
     try:
         httpd.serve_forever()

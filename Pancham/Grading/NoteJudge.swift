@@ -138,7 +138,11 @@ enum NoteJudge {
 
         guard let previous = notes[i].previous, i > 0 else {
             // A breath or a click isn't the note: it has to go on for a while.
-            return (from..<to).first { t in t + 6 <= voice.count && voice[t..<(t + 6)].allSatisfy { $0 != nil } }.map { Double($0) * step }
+            let start: Int? = (from..<to).first { (t: Int) -> Bool in
+                t + 6 <= voice.count && voice[t..<(t + 6)].allSatisfy { $0 != nil }
+            }
+            guard let start else { return nil }
+            return Double(start) * step
         }
         if previous == notes[i].swar {
             // The same note again: a gap in the voice shows it, or nothing does.

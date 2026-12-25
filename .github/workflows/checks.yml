@@ -1,0 +1,42 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Build and test
+    # The oldest macOS Pancham supports. GitHub also has more of these to spare than macos-26.
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      # Without the database tools, the sync and database tests fail here instead of skipping.
+      # xcodebuild hands TEST_RUNNER_X to the tests as X.
+      PANCHAM_REQUIRE_BACKEND: "1"
+      TEST_RUNNER_PANCHAM_REQUIRE_BACKEND: "1"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@v6
+      - name: Use the newest Xcode 26 (the default on this Mac is older)
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
+      - name: Install the throwaway backend's tools
+        run: brew install postgresql@18 postgrest dbmate
+      - name: Server and database tests
+        run: python3 -I -m unittest discover -s server/tests
+      - name: Build the app and run its tests
+        run: |
+          set -o pipefail
+          xcodebuild test -project Pancham.xcodeproj -scheme Pancham -destination 'platform=macOS' \
+            -only-testing:PanchamTests | grep -vE '^(    |$)'
