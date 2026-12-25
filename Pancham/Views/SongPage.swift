@@ -78,6 +78,12 @@ struct SongPage: View {
                 if let row { DispatchQueue.main.async { scroller.scrollTo(row) } }
             }
         }
+        // Esc is done from the title, the fields and the notes too, not only from the page.
+        .onKeyPress(.escape) {
+            guard writer.isWriting else { return .ignored }
+            onWrite()
+            return .handled
+        }
         .onAppear { composition.undoManager = undoManager }
         .onChange(of: undoManager) { _, manager in composition.undoManager = manager }
         .onChange(of: ObjectIdentifier(composition)) { _, _ in composition.undoManager = undoManager }
