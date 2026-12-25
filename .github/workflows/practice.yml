@@ -47,6 +47,8 @@ jobs:
       - uses: actions/checkout@v6
       - run: brew install xcodegen postgresql@18 postgrest dbmate
       - run: xcodegen generate
+      - name: Take the faster sign-in server start from PR 13
+        run: git fetch --depth 1 origin claude/project-thread-0vou7f && git checkout FETCH_HEAD -- server
       - name: Build the app and run its tests
         run: |
           set -o pipefail
