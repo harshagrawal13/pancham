@@ -77,6 +77,9 @@ The Swift tests start `dev_stack.py` per test and drive the app's real sync code
 conflicts, rename/move, delete/undelete, restore, global vs private, offline, revoked sessions. Both
 skip when the Homebrew tools are missing.
 
+GitHub runs both on every pull request (`.github/workflows/checks.yml`). There `PANCHAM_REQUIRE_BACKEND` is
+set, which turns those skips into failures.
+
 ## Putting it on kamaji
 
 kamaji is production only; follow kamaji-server's [Add an app](https://github.com/harshagrawal13/kamaji-server/blob/main/docs/runbook.md#add-an-app).
