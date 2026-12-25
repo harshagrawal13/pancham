@@ -542,6 +542,11 @@ final class Composition: Codable {
         performanceUnits().first { $0.section == row.section && $0.line == row.line }?.stepIndex
     }
 
+    /// The line that a step plays.
+    func row(ofStep step: Int) -> Row? {
+        performanceUnits().first { $0.stepIndex == step }.map { Row(section: $0.section, line: $0.line) }
+    }
+
     /// Where a cell first comes in the music, in matras from its start.
     func matra(of cell: Int, in row: Row) -> Int? {
         performanceUnits().firstIndex { $0.section == row.section && $0.line == row.line }.map { $0 * taal.matras + cell }

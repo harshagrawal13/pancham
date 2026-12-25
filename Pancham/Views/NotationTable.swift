@@ -173,7 +173,7 @@ private struct TableRow: View {
             }
         } else if isSwaras {
             LineNumber(text: line.label.isEmpty ? "\(number)" : line.label,
-                       isLooped: playback.loopedStep != nil && composition.step(playing: row) == playback.loopedStep,
+                       isLooped: playback.loopedStep.map { composition.row(ofStep: $0) == row } ?? false,
                        isHovered: overGutter) { actions.onLoop(row) }
         } else {
             Color.clear         // keeps the words in line with the swaras above them

@@ -47,6 +47,7 @@ struct LibraryEditor: View {
     @State private var playback: PlaybackEngine
     @State private var riyaz: RiyazSession
     @State private var writer = Writer()
+    @State private var window = PageWindow()
     /// A song that was just made, and opens for writing once it has loaded.
     @State private var newSong: URL?
     @State private var overSidebar = false
@@ -85,7 +86,7 @@ struct LibraryEditor: View {
             SoundBar(source: source, playback: playback, writer: writer, onPlay: togglePlay, onDone: writer.end)
         }
         .background(Theme.bg)
-        .background(KeyMonitor(onKey: press))
+        .background(KeyMonitor(window: window, onKey: press))
         .onAppear {
             writer.onSwara = { [playback] in playback.audition($0) }
             riyaz.onLateBreakdown = { [ws] in ws.flash("Your riyaz is graded. Open Riyaz to see how it went.") }
@@ -272,8 +273,12 @@ struct LibraryEditor: View {
     }
 
     private func loop(_ row: Composition.Row) {
-        guard let step = ws.composition.step(playing: row) else { return }
-        playback.loop(playback.loopedStep == step ? nil : step)
+        let song = ws.composition
+        if let looped = playback.loopedStep, song.row(ofStep: looped) == row {
+            playback.loop(nil)
+        } else if let step = playback.currentRow == row ? playback.currentStep : song.step(playing: row) {
+            playback.loop(step)
+        }
     }
 
     // MARK: - Writing
@@ -283,7 +288,7 @@ struct LibraryEditor: View {
         let here = row ?? playback.currentRow
         let cell = row == nil ? playback.current?.cell ?? 0 : cell
         playback.stop()
-        NSApp.keyWindow?.makeFirstResponder(nil)        // the title or another field may have had the keys
+        window.takeKeys()           // the search, the title or another field may have had them
         writer.begin(song, at: here, cell: cell)
     }
 
