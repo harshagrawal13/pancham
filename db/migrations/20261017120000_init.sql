@@ -227,6 +227,13 @@ grant execute on function api.save_revision(uuid, int, text, text, jsonb, boolea
 notify pgrst, 'reload schema';
 
 -- migrate:down
+-- Undoing this migration removes every notation and its history, so it refuses while there are any.
+-- To repair a live database, write a new migration or restore a backup.
+do $$ begin
+  if exists (select 1 from public.documents) then
+    raise exception 'refusing to undo: this database holds notations';
+  end if;
+end $$;
 drop schema api cascade;
 drop table public.revisions;
 drop table public.documents;
