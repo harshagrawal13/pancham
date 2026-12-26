@@ -121,20 +121,20 @@ private struct SongHead: View {
             if isWriting {
                 TextField("Name this song", text: $composition.title)
                     .focused($isNaming)
-                    .font(Theme.serif(for: composition.title, 40))
+                    .font(Theme.serif(for: composition.title, .display))
                     .ruledField(isFocused: isNaming)
                     .onSubmit { isNaming = false }
                 fields
             } else {
                 let title = composition.title.trimmingCharacters(in: .whitespacesAndNewlines)
                 Text(title.isEmpty ? "Untitled" : title)
-                    .font(Theme.serif(for: title, 44))
+                    .font(Theme.serif(for: title, .display))
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                 Text([composition.raga, composition.taal.name, composition.laya, "\(composition.taal.matras) matras"]
                     .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: ", "))
-                    .font(Theme.ui(15))
+                    .font(Theme.ui(.body))
                     .foregroundStyle(Theme.soft)
             }
         }
@@ -180,7 +180,7 @@ private struct SongHead: View {
     private func field(_ label: String, _ example: String, _ text: Binding<String>, width: CGFloat) -> some View {
         labelled(label) {
             TextField(example, text: text)
-                .font(Theme.ui(15))
+                .font(Theme.ui(.body))
                 .ruledField()
                 .frame(width: width)
         }
@@ -188,7 +188,7 @@ private struct SongHead: View {
 
     private func labelled<Content: View>(_ label: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(Theme.ui(13)).foregroundStyle(Theme.soft)
+            Text(label).font(Theme.ui(.label)).foregroundStyle(Theme.soft)
             content().frame(height: 32)
         }
     }
@@ -204,13 +204,13 @@ private struct SectionHead: View {
         if isWriting {
             HStack(alignment: .firstTextBaseline, spacing: 20) {
                 TextField("स्थायी", text: $section.name)
-                    .font(Theme.serif(for: section.name.isEmpty ? "स्थायी" : section.name, 21))
+                    .font(Theme.serif(for: section.name.isEmpty ? "स्थायी" : section.name, .heading))
                     .ruledField()
                     .frame(maxWidth: 260)
                 if let onRemove { WordButton("Remove", action: onRemove).help("Remove this section") }
             }
         } else if !section.name.trimmingCharacters(in: .whitespaces).isEmpty {
-            Text(section.name).font(Theme.serif(for: section.name, 21)).foregroundStyle(Theme.ink)
+            Text(section.name).font(Theme.serif(for: section.name, .heading)).foregroundStyle(Theme.ink)
         }
     }
 }
@@ -222,16 +222,16 @@ private struct SongNotes: View {
     var body: some View {
         if isWriting {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Notes").font(Theme.ui(13)).foregroundStyle(Theme.soft)
+                Text("Notes").font(Theme.ui(.label)).foregroundStyle(Theme.soft)
                 TextField("Anything to remember about this song", text: $composition.notes, axis: .vertical)
-                    .font(Theme.ui(15))
+                    .font(Theme.ui(.body))
                     .lineLimit(1...12)
                     .ruledField()
             }
             .frame(maxWidth: 640)
         } else if !composition.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             Text(composition.notes)
-                .font(Theme.ui(15))
+                .font(Theme.ui(.body))
                 .lineSpacing(4)
                 .foregroundStyle(Theme.soft)
                 .textSelection(.enabled)
@@ -253,6 +253,6 @@ private struct Shorthand: View {
                 }
             }
         }
-        .font(Theme.ui(14))
+        .font(Theme.ui(.body))
     }
 }

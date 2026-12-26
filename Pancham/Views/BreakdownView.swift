@@ -18,7 +18,7 @@ struct BreakdownView: View {
                     title
                 }
                 if let caveat = breakdown.caveat {
-                    Text(caveat).font(Theme.ui(14)).foregroundStyle(Theme.soft)
+                    Text(caveat).font(Theme.ui(.body)).foregroundStyle(Theme.soft)
                 }
                 if breakdown.score != nil {
                     if isLatest, let faster = breakdown.suggestedBPM { tempoChoice(faster) }
@@ -44,20 +44,20 @@ struct BreakdownView: View {
         HStack(alignment: .firstTextBaseline, spacing: 18) {
             if let score = breakdown.score {
                 Text("\(score)")
-                    .font(Theme.serif(72))
+                    .font(Theme.serif(.score))
                     .foregroundStyle(Theme.accent)
                     .accessibilityLabel("\(score) out of 100")
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(breakdown.score.map(Breakdown.grade) ?? "Not graded")
-                    .font(Theme.serif(32))
+                    .font(Theme.serif(.title))
                     .foregroundStyle(Theme.ink)
                 Text(breakdown.headline)
-                    .font(Theme.ui(14))
+                    .font(Theme.ui(.body))
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("\(breakdown.date.formatted(date: .abbreviated, time: .shortened)), \(breakdown.bpm) BPM")
-                    .font(Theme.ui(14))
+                    .font(Theme.ui(.label))
                     .foregroundStyle(Theme.soft)
             }
         }
@@ -66,7 +66,7 @@ struct BreakdownView: View {
     private func tempoChoice(_ faster: Int) -> some View {
         HStack(spacing: 18) {
             Text(tempo == faster ? "Your next session opens at \(faster) BPM." : "You are ready for a little more speed. Try \(faster) BPM next time?")
-                .font(Theme.ui(15))
+                .font(Theme.ui(.body))
                 .foregroundStyle(Theme.ink)
             if tempo == faster {
                 WordButton("Back to \(breakdown.bpm)") { onTempo(breakdown.bpm) }
@@ -87,9 +87,9 @@ struct BreakdownView: View {
     private func aspect(_ title: String, _ aspect: Breakdown.Aspect) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title).font(Theme.ui(14, weight: .medium)).foregroundStyle(Theme.ink)
+                Text(title).font(Theme.ui(.body, weight: .medium)).foregroundStyle(Theme.ink)
                 Spacer()
-                Text(aspect.score.map(String.init) ?? "–").font(Theme.serif(22)).foregroundStyle(Theme.ink)
+                Text(aspect.score.map(String.init) ?? "–").font(Theme.serif(.heading)).foregroundStyle(Theme.ink)
             }
             GeometryReader { geo in
                 Capsule().fill(Theme.line)
@@ -99,7 +99,7 @@ struct BreakdownView: View {
             }
             .frame(height: 3)
             Text(aspect.remark)
-                .font(Theme.ui(14))
+                .font(Theme.ui(.label))
                 .foregroundStyle(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -111,7 +111,7 @@ struct BreakdownView: View {
             heading(title)
             ForEach(lines, id: \.self) { line in
                 Text(line)
-                    .font(Theme.ui(15))
+                    .font(Theme.ui(.body))
                     .foregroundStyle(Theme.ink)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -126,10 +126,10 @@ struct BreakdownView: View {
             ForEach(breakdown.weakMoves) { move in
                 VStack(alignment: .leading, spacing: 1) {
                     Text(move.name.prefix(1).uppercased() + move.name.dropFirst())
-                        .font(Theme.ui(15, weight: .medium))
+                        .font(Theme.ui(.body, weight: .medium))
                         .foregroundStyle(Theme.ink)
                     Text("\(faultText(move.fault)) \(move.faulty) of \(move.count) times")
-                        .font(Theme.ui(14))
+                        .font(Theme.ui(.label))
                         .foregroundStyle(Theme.soft)
                 }
             }
@@ -151,9 +151,9 @@ struct BreakdownView: View {
             Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
                 ForEach(breakdown.swaras) { swar in
                     GridRow {
-                        Text(SwarName.of(swar.swar).capitalized).font(Theme.ui(14, weight: .medium)).foregroundStyle(Theme.ink)
-                        Text(place(swar)).font(Theme.ui(14)).foregroundStyle(Theme.ink)
-                        Text(steadiness(swar)).font(Theme.ui(14)).foregroundStyle(Theme.soft)
+                        Text(SwarName.of(swar.swar).capitalized).font(Theme.ui(.body, weight: .medium)).foregroundStyle(Theme.ink)
+                        Text(place(swar)).font(Theme.ui(.body)).foregroundStyle(Theme.ink)
+                        Text(steadiness(swar)).font(Theme.ui(.body)).foregroundStyle(Theme.soft)
                     }
                 }
             }
@@ -175,6 +175,6 @@ struct BreakdownView: View {
     }
 
     private func heading(_ text: String) -> some View {
-        Text(text).font(Theme.serif(20)).foregroundStyle(Theme.ink)
+        Text(text).font(Theme.serif(.heading)).foregroundStyle(Theme.ink)
     }
 }

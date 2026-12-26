@@ -8,18 +8,19 @@ struct AlankarList: View {
         let on = session.page == .alankar && !session.isGrading ? AlankarSession.passes[session.pass].alankar : nil
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Alankars").font(Theme.ui(13)).foregroundStyle(Theme.soft).padding(.horizontal, 12).padding(.bottom, 8)
+                Text("Alankars").font(Theme.ui(.label, weight: .medium)).foregroundStyle(Theme.soft).padding(.horizontal, 12).padding(.bottom, 8)
                 ForEach(Alankar.all.indices, id: \.self) { index in
                     let isOn = on == index
                     SidebarRow(isSelected: isOn) { session.go(toAlankar: index) } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text("\(index + 1)")
                                 .monospacedDigit()
                                 .foregroundStyle(isOn ? Theme.accent : Theme.soft)
-                                .frame(width: 17, alignment: .trailing)
+                                .fixedSize()
+                                .frame(width: 20, alignment: .trailing)
                             Text(Alankar.all[index].name).foregroundStyle(isOn ? Theme.ink : Theme.soft).lineLimit(1)
                         }
-                        .font(Theme.ui(14, weight: isOn ? .medium : .regular))
+                        .font(Theme.ui(.body))
                     }
                 }
             }

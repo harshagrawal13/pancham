@@ -65,7 +65,7 @@ private struct StringsView: View {
             .accessibilityHidden(true)
             FirstStringChoice(tuner: tuner)
             if let error = tuner.audioError {
-                Text(error).font(Theme.ui(14)).foregroundStyle(Theme.accent)
+                Text(error).font(Theme.ui(.body)).foregroundStyle(Theme.accent)
             }
         }
         .padding(.horizontal, 48)
@@ -78,7 +78,7 @@ struct FirstStringChoice: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            Text("First string").font(Theme.ui(14)).foregroundStyle(Theme.soft)
+            Text("First string").font(Theme.ui(.body)).foregroundStyle(Theme.soft)
             ForEach(TanpuraTuning.FirstString.allCases) { string in
                 WordButton(string.rawValue, isOn: tuner.topString == string) { tuner.topString = string }
             }

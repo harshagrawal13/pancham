@@ -75,7 +75,7 @@ struct LibrarySidebar: View {
     private var search: some View {
         TextField("Find a song  ⌘K", text: $query)
             .focused($isSearching)
-            .font(Theme.ui(14))
+            .font(Theme.ui(.body))
             .ruledField(isFocused: isSearching)
             .onSubmit {
                 if let first = (results(in: ws.library) + results(in: ws.global)).first { open(first.url) }
@@ -112,7 +112,7 @@ struct LibrarySidebar: View {
     private var shared: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("Shared with everyone").font(Theme.ui(13)).foregroundStyle(Theme.soft)
+                Text("Shared with everyone").font(Theme.ui(.label, weight: .medium)).foregroundStyle(Theme.soft)
                 Spacer(minLength: 0)
                 if ws.account.isAdmin {
                     MoreMenu(label: "Add to the shared library") {
@@ -157,7 +157,7 @@ struct LibrarySidebar: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(Theme.ui(14)).foregroundStyle(Theme.soft).padding(.horizontal, 12).padding(.vertical, 6)
+        Text(text).font(Theme.ui(.body)).foregroundStyle(Theme.soft).padding(.horizontal, 12).padding(.vertical, 6)
     }
 
     private func row(_ file: LibraryFile, in library: Library, folder: LibraryFolder?, isGlobal: Bool, canEdit: Bool) -> some View {
@@ -258,10 +258,10 @@ private struct SongRow: View {
         // A tap rather than a button: a button would keep the drag for itself.
         VStack(alignment: .leading, spacing: 1) {
             Text(file.displayName)
-                .font(Theme.serif(for: file.displayName, 16))
+                .font(Theme.ui(.body))
                 .foregroundStyle(Theme.ink)
             Text(file.subtitle)
-                .font(Theme.ui(13))
+                .font(Theme.ui(.label))
                 .foregroundStyle(file.isCorrupt ? Theme.accent : Theme.soft)
         }
         .lineLimit(1)
@@ -303,7 +303,7 @@ private struct FolderBlock<Songs: View>: View {
                             .foregroundStyle(Theme.soft)
                             .rotationEffect(.degrees(isOpen ? 90 : 0))
                             .frame(width: 8)
-                        Text(folder.name).font(Theme.ui(14.5, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
+                        Text(folder.name).font(Theme.ui(.body, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
                         Spacer(minLength: 0)
                     }
                     .frame(minHeight: 32)
@@ -348,7 +348,7 @@ private struct SyncTrouble: View {
     var body: some View {
         if engine.hasProblem || engine.status == .offline {
             Text(engine.statusText)
-                .font(Theme.ui(13))
+                .font(Theme.ui(.label))
                 .foregroundStyle(engine.hasProblem ? Theme.accent : Theme.soft)
                 .lineLimit(2)
                 .help(engine.statusText)

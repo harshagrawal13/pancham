@@ -41,7 +41,7 @@ struct SoundBar: View {
         }
         .padding(.leading, 24)
         .padding(.trailing, 36)
-        .frame(height: 104)
+        .frame(height: 96)
         .background(Theme.bg)
         .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
     }
@@ -132,13 +132,18 @@ private struct PlayRing: View {
     /// The groups stand a little apart. Sam is filled in the accent, and a khali is hollow.
     private func ring(taal: TaalID?, at now: Int?) -> some View {
         Canvas { context, size in
-            let groups = taal?.vibhags ?? [4]
-            let gap = taal == nil ? 0 : 0.55
+            guard let taal else {       // no beat to count
+                context.stroke(Path(ellipseIn: CGRect(x: size.width / 2 - 28, y: size.height / 2 - 28, width: 56, height: 56)),
+                               with: .color(Theme.line), lineWidth: 1.5)
+                return
+            }
+            let groups = taal.vibhags
+            let gap = 0.55
             let unit = 2 * Double.pi / (Double(groups.reduce(0, +)) + gap * Double(groups.count))
             var angle = -Double.pi / 2, matra = 0
             for group in groups {
                 for _ in 0..<group {
-                    let marker = taal?.markers[matra] ?? ""
+                    let marker = taal.markers[matra]
                     let radius = marker == "X" ? 3.2 : marker == "0" ? 2.4 : 2
                     let center = CGPoint(x: size.width / 2 + 34 * cos(angle), y: size.height / 2 + 34 * sin(angle))
                     let dot = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius))
@@ -172,14 +177,14 @@ private struct NowText: View {
     var body: some View {
         let title = title
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(Theme.serif(for: title, 19)).foregroundStyle(Theme.ink)
+            Text(title).font(Theme.serif(for: title, .heading)).foregroundStyle(Theme.ink)
             if let error = playback.audioError {
                 Text(error).foregroundStyle(Theme.accent).lineLimit(2)
             } else {
                 Text(detail).foregroundStyle(Theme.soft)
             }
         }
-        .font(Theme.ui(14))
+        .font(Theme.ui(.label))
         .lineLimit(1)
         .help(playback.audioError ?? "")
     }
@@ -240,11 +245,11 @@ private struct Stepped: View {
 
     var body: some View {
         VStack(spacing: 2) {
-            Text(title).font(Theme.ui(14)).foregroundStyle(Theme.soft)
+            Text(title).font(Theme.ui(.label)).foregroundStyle(Theme.soft)
             HStack(spacing: 0) {
                 step("minus", -1, help.less)
                 Text(value)
-                    .font(Theme.ui(15))
+                    .font(Theme.ui(.body))
                     .monospacedDigit()
                     .foregroundStyle(isChanged ? Theme.accent : Theme.ink)
                     .frame(width: width)
@@ -309,9 +314,11 @@ private struct Level: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Button { isOn.toggle() } label: {
-                Text(name)
-                    .font(Theme.ui(14))
-                    .strikethrough(!isOn)
+                HStack(spacing: 5) {
+                    Text(name)
+                    if !isOn { Image(systemName: "speaker.slash.fill").font(.system(size: 10)) }
+                }
+                    .font(Theme.ui(.label))
                     .foregroundStyle(isOn ? Theme.ink : Theme.soft)
                     .frame(height: 26)
                     .contentShape(Rectangle())
@@ -330,7 +337,7 @@ private struct TanpuraLevel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Tanpura").font(Theme.ui(14)).foregroundStyle(Theme.ink).frame(height: 26)
+            Text("Tanpura").font(Theme.ui(.label)).foregroundStyle(Theme.ink).frame(height: 26)
             VolumeLine(name: "Tanpura", volume: $volume)
         }
     }
@@ -353,7 +360,7 @@ private struct BeatLevel: View {
                     Text(playback.beat == .off ? "No beat" : playback.beat.rawValue)
                     Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(Theme.soft)
                 }
-                .font(Theme.ui(14))
+                .font(Theme.ui(.label))
                 .foregroundStyle(playback.beat == .off ? Theme.soft : Theme.ink)
                 .frame(height: 26)
                 .contentShape(Rectangle())
@@ -404,7 +411,7 @@ private struct SwaraPad: View {
     var body: some View {
         HStack(spacing: 18) {
             Text("Space next matra, Tab words, Esc done")
-                .font(Theme.ui(14))
+                .font(Theme.ui(.body))
                 .foregroundStyle(Theme.soft)
                 .lineLimit(2)
                 .frame(width: 150, alignment: .leading)
@@ -433,7 +440,7 @@ private struct PadKey: View {
                 if let token = SwaraParser.parseToken(Substring(String(key))) {
                     SwaraView(token: token, fontSize: 21).frame(height: 26)
                 }
-                Text(String(key)).font(Theme.ui(13)).foregroundStyle(Theme.soft)
+                Text(String(key)).font(Theme.ui(.label)).foregroundStyle(Theme.soft)
             }
             .frame(width: 44, height: 56)
             .background(hovering ? Theme.line : .clear, in: RoundedRectangle(cornerRadius: 6))

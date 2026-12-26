@@ -10,11 +10,11 @@ struct PastSessions: View {
         let graded = log.sessions.filter { $0.score != nil }.suffix(5).reversed()
         VStack(spacing: 6) {
             HStack(spacing: 20) {
-                Text("Past sessions").font(Theme.serif(18)).foregroundStyle(Theme.ink)
+                Text("Past sessions").font(Theme.ui(.body, weight: .medium)).foregroundStyle(Theme.ink)
                 if !log.sessions.isEmpty { WordButton("See all", action: onAll) }
             }
             if graded.isEmpty {
-                Text("Finish a session and its score stands here.").font(Theme.ui(14)).foregroundStyle(Theme.soft)
+                Text("Finish a session and its score stands here.").font(Theme.ui(.body)).foregroundStyle(Theme.soft)
             } else {
                 HStack(spacing: 6) {
                     ForEach(Array(graded)) { PastSession(session: $0, onOpen: onOpen) }
@@ -34,12 +34,12 @@ private struct PastSession: View {
         if let breakdown = session.breakdown, let score = breakdown.score {
             Button { onOpen(breakdown) } label: {
                 HStack(alignment: .center, spacing: 10) {
-                    Text("\(score)").font(Theme.serif(30)).foregroundStyle(Theme.accent)
+                    Text("\(score)").font(Theme.serif(.title)).foregroundStyle(Theme.accent)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(day).foregroundStyle(Theme.ink)
                         Text("\(session.bpm) BPM").foregroundStyle(Theme.soft)
                     }
-                    .font(Theme.ui(13))
+                    .font(Theme.ui(.label))
                     .lineLimit(1)
                 }
                 .padding(.horizontal, 12)

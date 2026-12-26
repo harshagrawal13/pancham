@@ -31,12 +31,12 @@ struct ModeBar<Menu: View>: View {
     var body: some View {
         ZStack {
             HStack(spacing: 10) {
-                PanchamLogo(height: 28)
-                Text("Pancham").font(Theme.serif(18, weight: .medium)).foregroundStyle(Theme.ink)
+                PanchamLogo(height: 26)
+                Text("Pancham").font(Theme.serif(.heading)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 0)
                 menu
             }
-            Choices(options: Mode.allCases, chosen: mode, font: Theme.serif(17), width: 118, name: \.name, onChoose: onMode) {
+            Choices(options: Mode.allCases, chosen: mode, width: 112, name: \.name, onChoose: onMode) {
                 $0.purpose + " (⌘\(Mode.allCases.firstIndex(of: $0)! + 1))"
             }
         }
@@ -56,11 +56,10 @@ struct ModeBar<Menu: View>: View {
     }
 }
 
-/// A few choices side by side in one capsule, of which one is always on.
+/// A few choices side by side, of which one is always on. It stands on its own raised tile.
 struct Choices<Option: Hashable>: View {
     let options: [Option]
     let chosen: Option
-    var font = Theme.ui(14)
     let width: CGFloat
     let name: (Option) -> String
     let onChoose: (Option) -> Void
@@ -72,11 +71,15 @@ struct Choices<Option: Hashable>: View {
                 let isOn = option == chosen
                 Button { onChoose(option) } label: {
                     Text(name(option))
-                        .font(font)
-                        .foregroundStyle(isOn ? Theme.bg : Theme.soft)
-                        .frame(width: width, height: 34)
-                        .background(isOn ? Theme.ink : .clear, in: Capsule())
-                        .contentShape(Capsule())
+                        .font(Theme.ui(.body, weight: isOn ? .medium : .regular))
+                        .foregroundStyle(isOn ? Theme.ink : Theme.soft)
+                        .frame(width: width, height: 30)
+                        .background {
+                            if isOn {
+                                RoundedRectangle(cornerRadius: 7).fill(Theme.raised).shadow(color: .black.opacity(0.14), radius: 1.5, y: 1)
+                            }
+                        }
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(help(option))
@@ -84,7 +87,6 @@ struct Choices<Option: Hashable>: View {
             }
         }
         .padding(3)
-        .background(Theme.side, in: Capsule())
-        .overlay { Capsule().strokeBorder(Theme.line, lineWidth: 1) }
+        .background(Theme.well, in: RoundedRectangle(cornerRadius: 10))
     }
 }

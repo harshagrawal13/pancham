@@ -17,10 +17,10 @@ struct PerformanceEditorView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Playing order")
-                        .font(Theme.serif(22))
+                        .font(Theme.serif(.heading))
                         .foregroundStyle(Theme.ink)
                     Text(isCustom ? "Your own order" : "Usual \(composition.form.displayName) order")
-                        .font(Theme.ui(14))
+                        .font(Theme.ui(.body))
                         .foregroundStyle(Theme.ink)
                 }
                 Spacer()
@@ -36,12 +36,12 @@ struct PerformanceEditorView: View {
                 ForEach(Array(displayedSteps.enumerated()), id: \.element.id) { idx, step in
                     HStack(spacing: 12) {
                         Text("\(idx + 1).")
-                            .font(Theme.ui(13))
+                            .font(Theme.ui(.label))
                             .foregroundStyle(Theme.soft)
                             .frame(width: 22, alignment: .trailing)
 
                         Text(stepLabel(step))
-                            .font(Theme.serif(15))
+                            .font(Theme.ui(.body))
                             .foregroundStyle(Theme.ink)
 
                         Spacer()
@@ -60,7 +60,7 @@ struct PerformanceEditorView: View {
                             ),
                             in: 1...8
                         )
-                        .font(Theme.ui(13))
+                        .font(Theme.ui(.label))
                         .fixedSize()
 
                         Button(role: .destructive) {

@@ -52,7 +52,7 @@ Pancham/
   Views/         Sidebar, song page, riyaz stage, sound bar
   Theme/         Colours and fonts
   Resources/
-    Fonts/       Bundled Noto Serif Devanagari, IBM Plex Sans
+    Fonts/       Bundled Noto Serif Devanagari
   Assets.xcassets
   Info.plist     ATSApplicationFontsPath, UTExportedTypeDeclarations for .pancham
 Examples/
@@ -66,4 +66,4 @@ project.yml      xcodegen spec
 
 ## License
 
-The bundled fonts are redistributed under their original licenses (all OFL/SIL): Noto Serif Devanagari (Google), IBM Plex Sans (IBM). See each font's LICENSE on its upstream repository.
+The bundled font, Noto Serif Devanagari (Google), is redistributed under its original license (OFL/SIL). See the LICENSE on its upstream repository.

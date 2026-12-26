@@ -223,7 +223,7 @@ struct LibraryEditor: View {
         } else if ws.selectedURL == nil {
             VStack(spacing: 20) {
                 Text(ws.library.totalCount == 0 ? "Write your first song" : "Choose a song")
-                    .font(Theme.serif(32))
+                    .font(Theme.serif(.title))
                     .foregroundStyle(Theme.ink)
                 if ws.library.totalCount == 0 {
                     SolidButton("New song") { sheetRequest = .newFile(isGlobal: false, folder: nil) }
@@ -231,8 +231,8 @@ struct LibraryEditor: View {
             }
         } else if let error = ws.loadError {
             VStack(spacing: 14) {
-                Text("This song can't be read").font(Theme.serif(28)).foregroundStyle(Theme.ink)
-                Text(error).font(Theme.ui(14)).foregroundStyle(Theme.soft)
+                Text("This song can't be read").font(Theme.serif(.title)).foregroundStyle(Theme.ink)
+                Text(error).font(Theme.ui(.body)).foregroundStyle(Theme.soft)
                 HStack(spacing: 20) {
                     WordButton("History…", action: showHistory)
                     if let url = ws.selectedURL {
@@ -389,7 +389,7 @@ private struct Notice: View {
     var body: some View {
         if let notice = ws.notice {
             Text(notice)
-                .font(Theme.ui(14))
+                .font(Theme.ui(.body))
                 .foregroundStyle(Theme.bg)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
@@ -454,15 +454,15 @@ private struct NameSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(title)
-                .font(Theme.serif(22))
+                .font(Theme.serif(.heading))
                 .foregroundStyle(Theme.ink)
 
             if let subtitle {
-                Text(subtitle).font(Theme.ui(14)).foregroundStyle(Theme.soft)
+                Text(subtitle).font(Theme.ui(.body)).foregroundStyle(Theme.soft)
             }
 
             TextField("Name", text: $text)
-                .font(Theme.serif(for: text, 18))
+                .font(Theme.ui(.body))
                 .ruledField(isFocused: fieldFocused)
                 .focused($fieldFocused)
                 .onSubmit { submit() }

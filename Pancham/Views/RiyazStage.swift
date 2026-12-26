@@ -8,7 +8,7 @@ struct RiyazStage: View {
         Group {
             if session.isGrading {
                 Text("Going over what you sang…")
-                    .font(Theme.serif(24))
+                    .font(Theme.serif(.title))
                     .foregroundStyle(Theme.soft)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if session.page == .breakdown, let breakdown = session.breakdown {
@@ -62,12 +62,12 @@ private struct AlankarStage: View {
         let bpm = session.playback.effectiveBPM
         return VStack(spacing: 24) {
             Text(Alankar.all[pass.alankar].name)
-                .font(Theme.serif(42))
+                .font(Theme.serif(.display))
                 .foregroundStyle(Theme.ink)
             Text(pass.alankar == 0
                  ? "Press play once and sing along: twelve alankars, each in swar and then aakar. About \(Int((Double(last) / bpm).rounded())) minutes at \(Int(bpm))."
                  : "Press play to carry on from alankar \(pass.alankar + 1).")
-                .font(Theme.ui(15))
+                .font(Theme.ui(.body))
                 .foregroundStyle(Theme.soft)
                 .frame(maxWidth: 440)
         }
@@ -272,7 +272,7 @@ private struct WaitView: View {
                 }
             }
             HStack(spacing: 18) {
-                Text(text).font(Theme.serif(20)).foregroundStyle(Theme.soft)
+                Text(text).font(Theme.serif(.heading)).foregroundStyle(Theme.soft)
                 if let notes = next?.phrases.first?.prefix(8) {
                     ForEach(Array(notes.enumerated()), id: \.offset) { _, note in
                         if note != "-", let token = SwaraParser.parseToken(Substring(note)) { SwaraView(token: token, fontSize: 30) }
@@ -296,7 +296,7 @@ private struct HearingLine: View {
             Text(marks.isDeaf ? "I can't hear you clearly. Come closer to the Mac, or turn the sitar down."
                  : marks.isHearing ? "Hearing you. Green is in tune, an arrow shows which way to go."
                  : "Listening. The colours start after a few seconds.")
-                .font(Theme.ui(13))
+                .font(Theme.ui(.label))
                 .foregroundStyle(Theme.soft)
         }
         .frame(height: 32)
