@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The middle of the riyaz: the alankar being sung, the tanpura with a voice or the tabla, or how it has gone.
+/// The middle of the riyaz: the alankar being sung, or how it has gone.
 struct RiyazStage: View {
     let session: RiyazSession
 
@@ -16,16 +16,11 @@ struct RiyazStage: View {
                               onBack: session.showPractice) { session.playback.tempoOverride = Double($0) }
             } else if session.page == .practice {
                 PracticeView(log: session.log, onOpen: session.show)
-            } else if session.page == .tanpura {
-                TanpuraView(tuner: session.tuner)
-            } else if session.page == .theka {
-                ThekaView(taal: RiyazSession.taal, matra: session.playback.current?.cell)
             } else {
                 AlankarStage(session: session)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onChange(of: session.playback.tempoOverride) { session.keepTempo() }
     }
 }
 
@@ -40,7 +35,9 @@ private struct AlankarStage: View {
         let marks = session.listener.marks
 
         VStack(spacing: 0) {
-            parts(pass)
+            PastSessions(log: session.log, onOpen: session.show, onAll: session.showPractice)
+                .opacity(session.playback.isPlaying ? 0.45 : 1)
+                .animation(.easeInOut(duration: 0.4), value: session.playback.isPlaying)
             Group {
                 if let countdown {
                     WaitView(count: 3, filled: 3 - countdown, text: "Get ready", next: pass)
@@ -58,24 +55,6 @@ private struct AlankarStage: View {
             PhraseMap(pass: pass, marks: marks, current: phrase?.index, isDone: beat.map { $0 >= pass.sung } ?? false) { session.go(to: pass.start + $0) }
         }
         .padding(EdgeInsets(top: 28, leading: 48, bottom: 20, trailing: 48))
-    }
-
-    private func parts(_ pass: AlankarPass) -> some View {
-        HStack(spacing: 44) {
-            ForEach(AlankarPass.Voice.allCases, id: \.self) { voice in
-                HStack(spacing: 18) {
-                    Text(voice.rawValue.capitalized)
-                        .font(Theme.serif(20))
-                        .foregroundStyle(pass.voice == voice ? Theme.ink : Theme.soft)
-                    ForEach(AlankarPass.Direction.allCases, id: \.self) { direction in
-                        WordButton(direction.rawValue.capitalized, isOn: pass.voice == voice && pass.direction == direction, onColor: Theme.accent) {
-                            session.go(to: AlankarSession.passes[AlankarSession.firstPass(of: pass.alankar, voice, direction)].start)
-                        }
-                        .accessibilityLabel("\(voice.rawValue.capitalized), \(direction.rawValue)")
-                    }
-                }
-            }
-        }
     }
 
     private func opening(_ pass: AlankarPass) -> some View {

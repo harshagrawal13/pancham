@@ -10,47 +10,31 @@ struct RenameTarget: Identifiable, Equatable {
 
 struct SidebarActions {
     let onSelect: (URL) -> Void
-    let onRiyaz: () -> Void
     let onNewSong: (_ isGlobal: Bool, _ folder: LibraryFolder?) -> Void
     let onNewFolder: (_ isGlobal: Bool) -> Void
     let onRename: (RenameTarget) -> Void
     let onDelete: (URL) -> Void
-    let onRecentlyDeleted: () -> Void
-    let onSignOut: () -> Void
 }
 
-/// Riyaz, then the songs in their folders, then the songs that have none.
+/// The songs in their folders, then the songs that have none.
 struct LibrarySidebar: View {
     let ws: LibraryWorkspace
-    /// Nil while a song is open.
-    let riyaz: RiyazSession?
     let actions: SidebarActions
 
     @State private var query = ""
     @FocusState private var isSearching: Bool
     /// Folders the person has closed, by path. Kept between launches.
     @State private var closed = Set(UserDefaults.standard.stringArray(forKey: "closedFolders") ?? [])
-    /// Folders opened during riyaz, where they start closed to leave room for the alankars.
-    @State private var peeked: Set<String> = []
     @State private var folderPendingDelete: LibraryFolder?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                PanchamLogo(height: 40)
-                Text("Pancham").font(Theme.serif(22, weight: .medium)).foregroundStyle(Theme.ink)
-            }
-            .padding(.horizontal, 12)
-            .accessibilityElement(children: .combine)
-
             search
                 .padding(.horizontal, 12)
-                .padding(.top, 10)
                 .padding(.bottom, 12)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    if query.isEmpty { practice }
                     songs(in: ws.library, isGlobal: false, canEdit: true)
                     if ws.account.isAdmin || ws.global.totalCount > 0 { shared }
                     if !query.isEmpty, results(in: ws.library).isEmpty, results(in: ws.global).isEmpty {
@@ -67,7 +51,6 @@ struct LibrarySidebar: View {
                     .keyboardShortcut("n", modifiers: .command)
                 WordButton("New folder") { actions.onNewFolder(false) }
                 Spacer(minLength: 0)
-                AccountMenu(ws: ws, actions: actions)
             }
             .padding(.horizontal, 12)
             .padding(.top, 6)
@@ -124,19 +107,6 @@ struct LibrarySidebar: View {
         actions.onSelect(url)
     }
 
-    // MARK: - Riyaz
-
-    @ViewBuilder
-    private var practice: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SidebarRow(isSelected: false, action: actions.onRiyaz) {
-                Text("Riyaz").font(Theme.serif(17)).foregroundStyle(Theme.ink).frame(minHeight: 26)
-            }
-            .keyboardShortcut("t", modifiers: [.command, .shift])
-            if let riyaz { RiyazRows(session: riyaz) }
-        }
-    }
-
     // MARK: - Songs
 
     private var shared: some View {
@@ -191,7 +161,7 @@ struct LibrarySidebar: View {
     }
 
     private func row(_ file: LibraryFile, in library: Library, folder: LibraryFolder?, isGlobal: Bool, canEdit: Bool) -> some View {
-        SongRow(file: file, isSelected: riyaz == nil && ws.selectedURL == file.url, isIndented: folder != nil) { open(file.url) }
+        SongRow(file: file, isSelected: ws.selectedURL == file.url, isIndented: folder != nil) { open(file.url) }
             .draggable(file.url.path)
             .contextMenu {
                 if isGlobal {
@@ -234,30 +204,26 @@ struct LibrarySidebar: View {
     private func key(_ url: URL) -> String { url.standardizedFileURL.path }
 
     private func isOpen(_ folder: LibraryFolder) -> Bool {
-        riyaz == nil ? !closed.contains(key(folder.url)) : peeked.contains(key(folder.url))
+        !closed.contains(key(folder.url))
     }
 
     private func toggle(_ folder: LibraryFolder) {
-        if riyaz == nil {
-            closed.formSymmetricDifference([key(folder.url)])
-            keepClosed()
-        } else {
-            peeked.formSymmetricDifference([key(folder.url)])
-        }
+        closed.formSymmetricDifference([key(folder.url)])
+        keepClosed()
     }
 
     private func keepClosed() { UserDefaults.standard.set(closed.sorted(), forKey: "closedFolders") }
 
     /// Where a new song goes: beside the one that is open.
     private var openFolder: LibraryFolder? {
-        guard riyaz == nil, let parent = ws.selectedURL?.deletingLastPathComponent() else { return nil }
+        guard let parent = ws.selectedURL?.deletingLastPathComponent() else { return nil }
         return ws.library.folders.first { key($0.url) == key(parent) }
     }
 }
 
 // MARK: - Rows
 
-private struct SidebarRow<Label: View>: View {
+struct SidebarRow<Label: View>: View {
     let isSelected: Bool
     let action: () -> Void
     @ViewBuilder let label: Label
@@ -277,36 +243,6 @@ private struct SidebarRow<Label: View>: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-/// What there is to practise. The alankars follow one another in this order.
-private struct RiyazRows: View {
-    let session: RiyazSession
-
-    var body: some View {
-        let on = session.page == .alankar ? AlankarSession.passes[session.pass].alankar : nil
-        ForEach(Alankar.all.indices, id: \.self) { index in
-            row("\(index + 1)", Alankar.all[index].name, isSelected: on == index) { session.go(toAlankar: index) }
-        }
-        row("", "Tanpura and voice", isSelected: session.page == .tanpura) { session.showTanpura() }
-        row("", "Tanpura and teentaal", isSelected: session.page == .theka) { session.showTheka() }
-        row("", "Your practice", isSelected: session.page == .practice || session.page == .breakdown || session.isGrading) {
-            session.showPractice()
-        }
-    }
-
-    private func row(_ number: String, _ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        SidebarRow(isSelected: isSelected, action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(number)
-                    .monospacedDigit()
-                    .foregroundStyle(isSelected ? Theme.accent : Theme.soft)
-                    .frame(width: 17, alignment: .trailing)
-                Text(title).foregroundStyle(isSelected ? Theme.ink : Theme.soft).lineLimit(1)
-            }
-            .font(Theme.ui(14, weight: isSelected ? .medium : .regular))
-        }
     }
 }
 
@@ -422,9 +358,10 @@ private struct SyncTrouble: View {
     }
 }
 
-private struct AccountMenu: View {
+struct AccountMenu: View {
     let ws: LibraryWorkspace
-    let actions: SidebarActions
+    let onRecentlyDeleted: () -> Void
+    let onSignOut: () -> Void
 
     var body: some View {
         MoreMenu(label: "Account and library") {
@@ -434,9 +371,9 @@ private struct AccountMenu: View {
             if !ws.unsortedByRaga.isEmpty {
                 Button("Put loose songs into raag folders") { ws.sortByRaga() }
             }
-            Button("Recently deleted…", action: actions.onRecentlyDeleted)
+            Button("Recently deleted…", action: onRecentlyDeleted)
             Divider()
-            Button("Sign out", action: actions.onSignOut)
+            Button("Sign out", action: onSignOut)
         }
     }
 }

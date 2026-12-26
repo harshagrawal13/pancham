@@ -109,10 +109,16 @@ final class PlaybackEngine {
     var tonicMidi: Int = 61 {
         didSet {
             if tonicMidi != oldValue {
-                drone.tuning = TanpuraTuning(tonicMidi: tonicMidi, firstString: .pa)
+                drone.tuning = TanpuraTuning(tonicMidi: tonicMidi, firstString: firstString)
                 tuneTabla()
                 recompileInPlace()
             }
+        }
+    }
+
+    var firstString: TanpuraTuning.FirstString = .pa {
+        didSet {
+            if firstString != oldValue { drone.tuning = TanpuraTuning(tonicMidi: tonicMidi, firstString: firstString) }
         }
     }
 

@@ -1,13 +1,14 @@
 import SwiftUI
 
-/// What the bar along the bottom plays: the open song, or the riyaz.
+/// What the bar along the bottom plays: the open song, or the tanpura or riyaz.
 enum SoundSource {
     case song(Composition)
     case riyaz(RiyazSession)
     case nothing
 
+    /// The tanpura with no beat under it.
     @MainActor var isTanpura: Bool {
-        if case .riyaz(let session) = self { return session.page == .tanpura }
+        if case .riyaz(let session) = self { return session.page.usesTuner }
         return false
     }
 
@@ -59,19 +60,30 @@ struct SoundBar: View {
             }
             HStack(spacing: 22) {
                 if source.isTanpura, case .riyaz(let session) = source {
-                    TanpuraLevel(tuner: session.tuner)
+                    if session.page == .tanpura { tabla(session) }
+                    TanpuraLevel(volume: Binding { session.tuner.droneVolume } set: { session.tuner.droneVolume = $0 })
                 } else {
-                    if source.isTheka {
-                        Level(name: "Tabla", isOn: Binding { playback.beat == .tabla } set: { playback.beat = $0 ? .tabla : .off },
-                              volume: $playback.tablaVolume)
+                    if source.isTheka, case .riyaz(let session) = source {
+                        tabla(session)
                     } else {
                         Level(name: "Sitar", isOn: $playback.sitarEnabled, volume: $playback.sitarVolume)
                         BeatLevel(playback: playback)
                     }
-                    Level(name: "Tanpura", isOn: $playback.droneEnabled, volume: $playback.droneVolume)
+                    if source.isTheka {
+                        // The tabla without the tanpura is no use here, so it has no switch.
+                        TanpuraLevel(volume: $playback.droneVolume)
+                    } else {
+                        Level(name: "Tanpura", isOn: $playback.droneEnabled, volume: $playback.droneVolume)
+                    }
                 }
             }
         }
+    }
+
+    /// Turning it on adds the theka to the tanpura, and off leaves the tanpura alone.
+    private func tabla(_ session: RiyazSession) -> some View {
+        Level(name: "Tabla", isOn: Binding { session.page == .theka } set: { session.openTanpura($0 ? .theka : .tanpura) },
+              volume: $playback.tablaVolume)
     }
 }
 
@@ -112,7 +124,7 @@ private struct PlayRing: View {
     private var taal: TaalID? {
         switch source {
         case .song(let composition): composition.taal
-        case .riyaz(let session): session.page == .tanpura ? nil : RiyazSession.taal
+        case .riyaz(let session): session.page.usesTuner ? nil : RiyazSession.taal
         case .nothing: nil
         }
     }
@@ -178,7 +190,7 @@ private struct NowText: View {
             composition.title.isEmpty ? "Untitled" : composition.title
         case .riyaz(let session):
             switch session.page {
-            case .tanpura: "Tanpura"
+            case .tanpura, .voice: "Tanpura"
             case .theka: RiyazSession.taal.name
             case .practice, .breakdown: "Riyaz"
             case .alankar: "Alankar \(AlankarSession.passes[session.pass].alankar + 1)"
@@ -195,7 +207,7 @@ private struct NowText: View {
         case .riyaz(let session):
             if let trouble = session.trouble { return trouble }
             switch session.page {
-            case .tanpura: return "First string \(session.tuner.topString.rawValue)"
+            case .tanpura, .voice: return "First string \(session.tuner.topString.rawValue)"
             case .theka: return "Tanpura and tabla"
             case .practice, .breakdown: return "Play starts a new session"
             case .alankar:
@@ -314,12 +326,12 @@ private struct Level: View {
 }
 
 private struct TanpuraLevel: View {
-    @Bindable var tuner: TunerEngine
+    @Binding var volume: Float
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Tanpura").font(Theme.ui(14)).foregroundStyle(Theme.ink).frame(height: 26)
-            VolumeLine(name: "Tanpura", volume: $tuner.droneVolume)
+            VolumeLine(name: "Tanpura", volume: $volume)
         }
     }
 }

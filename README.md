@@ -4,13 +4,15 @@ A native macOS app for writing Hindustani classical music notations in the Bhatk
 
 ## Features
 
-- A sidebar with Riyaz and your songs in folders, such as one per raag. Drag a song to a folder, or let the "..." menu sort loose songs by raag.
+- Three modes along the top: Tanpura (⌘1), Riyaz (⌘2) and Songs (⌘3). Pancham opens in the one you used last.
+- Tanpura plays the tanpura alone, with teentaal on the tabla and its bols on the page, or with your voice, where it shows which swara you are holding and how true it sits.
+- Songs has a sidebar with your songs in folders, such as one per raag. Drag a song to a folder, or let the "..." menu sort loose songs by raag.
 - Each song is a ruled table: the taal and its matras along the top, swaras over their words, dark lines between vibhags. Teentaal, Deepchandi and Keherwa.
 - Click a matra to write there. Letters write swaras, Space goes to the next matra, Tab to the words, Return to the next line, Esc finishes. You hear each swara as you type it.
 - Space plays the song on the same page, with sitar, tabla and tanpura. Click a matra to play from there, or a line's number to stay on that line.
-- Riyaz (⇧⌘T) runs twelve alankars, each in swar and then aakar, in Teentaal. The notes rise and fall on the page as they sound. Tanpura and voice shows which swara you are holding and how true it sits. Tanpura and teentaal plays only those two, with the bols on the page.
+- Riyaz runs twelve alankars, each in swar and then aakar, in Teentaal. The notes rise and fall on the page as they sound.
 - Every riyaz session is graded: when it ends, or you press Finish, you get a breakdown of your arrivals (going straight to a swar, not sliding or searching), holding and consistency, the moves to clean up and what to practise next. A session opens at the last one's tempo, and a good grade offers a slightly faster one. Your singing is never saved.
-- Your practice, under the alankars, is a calendar of the days you did riyaz. Choose a day to open its sessions, or see how your grade, arrivals, holding, consistency and tempo have moved over time. Each account has its own. It is kept on this Mac and doesn't sync yet.
+- Your past sessions stand over the alankars with their scores. Click one for its breakdown. See all opens a calendar of the days you did riyaz. Choose a day to open its sessions, or see how your grade, arrivals, holding, consistency and tempo have moved over time. Each account has its own. It is kept on this Mac and doesn't sync yet.
 
 ## Running it
 

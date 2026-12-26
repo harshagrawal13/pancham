@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The tanpura alone, and a voice held against it: which swara it is, and how true it sits.
-struct TanpuraView: View {
+/// A voice held against the tanpura: which swara it is, and how true it sits.
+struct VoiceView: View {
     @Bindable var tuner: TunerEngine
 
     var body: some View {
@@ -17,12 +17,7 @@ struct TanpuraView: View {
                     TargetHold(tuner: tuner)
                 }
                 HStack(spacing: 32) {
-                    HStack(spacing: 16) {
-                        Text("First string").font(Theme.ui(14)).foregroundStyle(Theme.soft)
-                        ForEach(TanpuraTuning.FirstString.allCases) { string in
-                            WordButton(string.rawValue, isOn: tuner.topString == string) { tuner.topString = string }
-                        }
-                    }
+                    FirstStringChoice(tuner: tuner)
                     if tuner.isListening {
                         SolidButton(tuner.sessionActive ? "Finish" : "Score my singing") {
                             tuner.sessionActive ? tuner.endSession() : tuner.startSession()
@@ -37,8 +32,6 @@ struct TanpuraView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .onAppear { tuner.begin() }
-        .onDisappear { tuner.end() }
     }
 
     @ViewBuilder
