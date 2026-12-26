@@ -59,6 +59,7 @@
 		848E1024A1AB8019B75E14D7 /* tanpura-ni-55.m4a in Resources */ = {isa = PBXBuildFile; fileRef = D5340625EE7E017DF428F289 /* tanpura-ni-55.m4a */; };
 		8645B579BAD876715EE8B8AE /* TablaTheka.swift in Sources */ = {isa = PBXBuildFile; fileRef = C88E7061112B4C6A4636A84A /* TablaTheka.swift */; };
 		8935F70A3DF1B252FD315AA4 /* NotationTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED663EA605C695F9EA77A43D /* NotationTable.swift */; };
+		89C76F622CBAD73B91F1BDED /* ThekaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 179F6E46E3CB7B9DA4341403 /* ThekaView.swift */; };
 		8A0D1F8F083CD474ED2B4135 /* tanpura-pa-49.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 05CCA1A7298ABA5CF08F0F09 /* tanpura-pa-49.m4a */; };
 		8ACA83E35984EB48290A2943 /* Writer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EA300C9F082016D953A2D98 /* Writer.swift */; };
 		8F5A4B99B4E8970EFBFE64A4 /* PracticeLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EB41FA8D98EDD74AA7BA257 /* PracticeLog.swift */; };
@@ -120,6 +121,7 @@
 		0EA7203A312C5EA5150CBEFF /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		11D83CC1FB56AC8435F8FC8C /* GradingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GradingTests.swift; sourceTree = "<group>"; };
 		138A9CC3A493B2E3E7E37526 /* KeyMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyMonitor.swift; sourceTree = "<group>"; };
+		179F6E46E3CB7B9DA4341403 /* ThekaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThekaView.swift; sourceTree = "<group>"; };
 		19E100E422285CF28DFC5160 /* PanchamLogo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanchamLogo.swift; sourceTree = "<group>"; };
 		1A770C26E535F4C72EAE0299 /* Breakdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Breakdown.swift; sourceTree = "<group>"; };
 		1C6E61F348F6469692CBA441 /* TanpuraView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TanpuraView.swift; sourceTree = "<group>"; };
@@ -303,6 +305,7 @@
 				0A144060F308DE983ED6D82A /* SoundBar.swift */,
 				64B8A9D06674EFCA64CBF9C4 /* SwaraView.swift */,
 				1C6E61F348F6469692CBA441 /* TanpuraView.swift */,
+				179F6E46E3CB7B9DA4341403 /* ThekaView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -528,6 +531,7 @@
 				31B0004412331C29AACC1A81 /* TanpuraTuning.swift in Sources */,
 				5E974C7ADD58B0073933010B /* TanpuraView.swift in Sources */,
 				22BEA206CB76D93A884C3B9A /* Theka.swift in Sources */,
+				89C76F622CBAD73B91F1BDED /* ThekaView.swift in Sources */,
 				D1B2B80495445E09BC6F4FE0 /* Theme.swift in Sources */,
 				32008B14F2B4FBA887D72215 /* TunerEngine.swift in Sources */,
 				8ACA83E35984EB48290A2943 /* Writer.swift in Sources */,
