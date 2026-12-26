@@ -143,6 +143,22 @@ final class GradingTests: XCTestCase {
         XCTAssertTrue(Breakdown([], trouble: .notAllowed).caveat!.contains("System Settings"))
     }
 
+    /// The live marks judge a recording that ends anywhere, also just before a note that is sung twice.
+    func testARecordingMayEndAtAnyMoment() throws {
+        let passes = AlankarSession.passes
+        let start = try XCTUnwrap(passes[AlankarSession.firstPass(of: 9)...].first).start
+        let part = start..<(start + 14)
+        XCTAssertTrue(Self.notes(part).contains { $0.previous == $0.swar })
+        // Late enough that the note's own moment is still to come when the recording ends.
+        let line = Self.line(Singer(lag: 0.3), part)
+        for end in stride(from: 250, to: line.count, by: 3) {
+            let matras = start..<(start + min(14, Int(Double(end) * PitchTrack.step / Self.matra) + 1))
+            let judged = NoteJudge.judge(PitchTrack(pitches: Array(line[..<end])), sa: Self.sa, stretch: Self.stretch(matras),
+                                         until: Double(end) * PitchTrack.step)
+            XCTAssertFalse(judged.isEmpty)
+        }
+    }
+
     func testAShortSessionIsGradedButEarnsNoFasterTempo() throws {
         let start = Self.part.lowerBound
         let part = start..<(start + 40)

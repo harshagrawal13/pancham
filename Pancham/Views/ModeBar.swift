@@ -28,6 +28,10 @@ struct ModeBar<Menu: View>: View {
     let onMode: (Mode) -> Void
     @ViewBuilder let menu: Menu
 
+    /// The height of the title bar over this one. There is none in full screen.
+    @State private var titleBar: CGFloat = 0
+    private let margin: CGFloat = 10
+
     var body: some View {
         ZStack {
             HStack(spacing: 10) {
@@ -42,7 +46,9 @@ struct ModeBar<Menu: View>: View {
         }
         .padding(.leading, 24)
         .padding(.trailing, 20)
-        .padding(.bottom, 10)
+        .padding(.top, max(0, margin - titleBar))
+        .padding(.bottom, margin)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { titleBar = $0 }
         .background(Theme.bg)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
         .background {
