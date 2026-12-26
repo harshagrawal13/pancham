@@ -31,7 +31,7 @@ jobs:
           xcodebuild test -project Pancham.xcodeproj -scheme Pancham -destination 'platform=macOS' \
             -only-testing:PanchamTests | grep -vE '^(    |$)'
   draw:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
