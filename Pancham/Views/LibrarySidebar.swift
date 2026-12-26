@@ -290,9 +290,8 @@ private struct RiyazRows: View {
             row("\(index + 1)", Alankar.all[index].name, isSelected: on == index) { session.go(toAlankar: index) }
         }
         row("", "Tanpura and voice", isSelected: session.page == .tanpura) { session.showTanpura() }
-        if let breakdown = session.breakdown {
-            row("", "Last session" + (breakdown.score.map { ": \($0), \(Breakdown.grade($0).lowercased())" } ?? ": not graded"),
-                isSelected: session.page == .breakdown || session.isGrading) { session.showBreakdown() }
+        row("", "Your practice", isSelected: session.page == .practice || session.page == .breakdown || session.isGrading) {
+            session.showPractice()
         }
     }
 

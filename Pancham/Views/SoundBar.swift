@@ -169,7 +169,7 @@ private struct NowText: View {
         case .riyaz(let session):
             switch session.page {
             case .tanpura: "Tanpura"
-            case .breakdown: "Riyaz"
+            case .practice, .breakdown: "Riyaz"
             case .alankar: "Alankar \(AlankarSession.passes[session.pass].alankar + 1)"
             }
         case .nothing: "Pancham"
@@ -185,7 +185,7 @@ private struct NowText: View {
             if let trouble = session.trouble { return trouble }
             switch session.page {
             case .tanpura: return "First string \(session.tuner.topString.rawValue)"
-            case .breakdown: return "Play starts a new session"
+            case .practice, .breakdown: return "Play starts a new session"
             case .alankar:
                 let pass = AlankarSession.passes[session.pass]
                 return "\(pass.voice.rawValue.capitalized), \(pass.direction.rawValue)" + (session.isListening ? ", listening to you" : "")

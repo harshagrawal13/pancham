@@ -2,11 +2,11 @@ import Foundation
 import Observation
 
 /// The practice that the sidebar, the stage and the sound bar share: which alankar is on, or the tanpura alone, or
-/// how the last session went.
+/// how it has gone, in one session or over time.
 @MainActor @Observable
 final class RiyazSession {
     enum Page: Equatable {
-        case alankar, tanpura, breakdown
+        case alankar, tanpura, practice, breakdown
     }
 
     let playback: PlaybackEngine
@@ -15,7 +15,9 @@ final class RiyazSession {
 
     private(set) var isOpen = false
     private(set) var page: Page
-    /// The breakdown of the last session, kept until the next one.
+    /// Every session so far.
+    let log: PracticeLog
+    /// The breakdown on the page: of the session that just ended, or of an earlier one.
     private(set) var breakdown: Breakdown?
     /// Called when a session that was left for a song has been graded.
     @ObservationIgnored var onLateBreakdown: (() -> Void)?
@@ -30,6 +32,7 @@ final class RiyazSession {
 
     /// The matra to start from. Once the music plays, it decides what is shown.
     private var chosen = 0
+    @ObservationIgnored private var began = Date.now
     @ObservationIgnored private let composition = AlankarSession.composition()
     @ObservationIgnored private var songTempo: Double?
     @ObservationIgnored private var songSa = 61
@@ -40,14 +43,28 @@ final class RiyazSession {
 
     private static let matras = TaalID.teentaal.matras
 
-    init(playback: PlaybackEngine, tuner: TunerEngine) {
+    init(playback: PlaybackEngine, tuner: TunerEngine, log: PracticeLog) {
+        self.log = log
         self.playback = playback
         self.tuner = tuner
         let defaults = UserDefaults.standard
         page = defaults.bool(forKey: Keys.onTanpura) ? .tanpura : .alankar
         sa = defaults.object(forKey: Keys.sa) as? Int ?? 61
-        breakdown = defaults.data(forKey: Keys.breakdown).flatMap { try? JSONDecoder().decode(Breakdown.self, from: $0) }
     }
+
+    /// Earlier versions kept only the last breakdown, in the preferences.
+    private func adoptOldBreakdown() {
+        let defaults = UserDefaults.standard
+        guard let data = defaults.data(forKey: Keys.breakdown) else { return }
+        if let old = try? JSONDecoder().decode(Breakdown.self, from: data), old.score != nil {
+            log.keep(PracticeSession(start: old.date, seconds: nil, bpm: old.bpm, breakdown: old))
+            if log.couldNotSave { return }
+        }
+        defaults.removeObject(forKey: Keys.breakdown)
+    }
+
+    /// Whether the breakdown on the page is of the last session, whose tempo the next one follows.
+    var isLatest: Bool { breakdown == log.sessions.last?.breakdown }
 
     // MARK: - What is on
 
@@ -83,6 +100,8 @@ final class RiyazSession {
     func open() {
         guard !isOpen else { return }
         isOpen = true
+        log.load()
+        adoptOldBreakdown()
         songTempo = playback.tempoOverride
         songSa = playback.tonicMidi
         playback.stop()
@@ -101,8 +120,8 @@ final class RiyazSession {
         playback.stop()
         if hasSung {
             finish()
-        } else if isListening {
-            listener.cancel(playback)
+        } else {
+            setAside()
         }
         isOpen = false
         playback.onFinish = nil
@@ -122,21 +141,31 @@ final class RiyazSession {
         if hasSung {
             finish()
         } else {
-            listener.cancel(playback)
+            setAside()
             tuner.droneOn = false           // it waits for Play, like everything else
             show(.tanpura)
         }
     }
 
-    func showBreakdown() {
+    func showPractice() {
         guard !isGrading else { return }
         playback.stop()
-        if hasSung { finish() } else { show(.breakdown) }
+        if hasSung {
+            finish()
+        } else {
+            setAside()
+            show(.practice)
+        }
+    }
+
+    func show(_ breakdown: Breakdown) {
+        self.breakdown = breakdown
+        show(.breakdown)
     }
 
     private func show(_ page: Page) {
         self.page = page
-        if page != .breakdown { UserDefaults.standard.set(page == .tanpura, forKey: Keys.onTanpura) }
+        if page == .alankar || page == .tanpura { UserDefaults.standard.set(page == .tanpura, forKey: Keys.onTanpura) }
     }
 
     /// The sitar and tabla reach one octave of Sas, so they play the same note in the octave they have.
@@ -180,6 +209,7 @@ final class RiyazSession {
         guard !isGrading else { return }
         let from = chosen
         show(.alankar)
+        if !isListening { began = .now }
         Task {
             await listener.start(with: playback) { [weak self] in self?.sa ?? 61 }
             // Left while macOS was asking about the microphone.
@@ -194,13 +224,28 @@ final class RiyazSession {
     func finish() {
         guard isListening else { return }
         playback.stop()
-        let sa = sa
+        let sa = sa, ungraded = ungraded
+        log.keep(ungraded)              // in case Pancham is closed during the grading
         Task {
             let result = await listener.finish(playback, sa: sa)
-            breakdown = result
-            UserDefaults.standard.set(try? JSONEncoder().encode(result), forKey: Keys.breakdown)
-            show(.breakdown)
+            log.keep(PracticeSession(id: ungraded.id, start: ungraded.start, seconds: ungraded.seconds,
+                                     bpm: result.score == nil ? ungraded.bpm : result.bpm, breakdown: result))
+            show(result)
             if !isOpen { onLateBreakdown?() }
         }
+    }
+
+    /// Ends a session that won't be graded. It was practice all the same.
+    func setAside() {
+        guard isListening else { return }
+        playback.stop()
+        let ungraded = ungraded
+        listener.cancel(playback)
+        log.keep(ungraded)
+    }
+
+    /// The session so far. The music has to have stopped.
+    private var ungraded: PracticeSession {
+        PracticeSession(start: began, seconds: Int(listener.seconds), bpm: Int(playback.effectiveBPM.rounded()), breakdown: nil)
     }
 }
