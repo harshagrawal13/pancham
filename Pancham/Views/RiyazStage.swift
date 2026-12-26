@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The middle of the riyaz: the alankar being sung, the tanpura and voice, or how it has gone.
+/// The middle of the riyaz: the alankar being sung, the tanpura with a voice or the tabla, or how it has gone.
 struct RiyazStage: View {
     let session: RiyazSession
 
@@ -18,6 +18,8 @@ struct RiyazStage: View {
                 PracticeView(log: session.log, onOpen: session.show)
             } else if session.page == .tanpura {
                 TanpuraView(tuner: session.tuner)
+            } else if session.page == .theka {
+                ThekaView(taal: RiyazSession.taal, matra: session.playback.current?.cell)
             } else {
                 AlankarStage(session: session)
             }

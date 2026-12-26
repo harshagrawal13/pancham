@@ -290,6 +290,7 @@ private struct RiyazRows: View {
             row("\(index + 1)", Alankar.all[index].name, isSelected: on == index) { session.go(toAlankar: index) }
         }
         row("", "Tanpura and voice", isSelected: session.page == .tanpura) { session.showTanpura() }
+        row("", "Tanpura and teentaal", isSelected: session.page == .theka) { session.showTheka() }
         row("", "Your practice", isSelected: session.page == .practice || session.page == .breakdown || session.isGrading) {
             session.showPractice()
         }
