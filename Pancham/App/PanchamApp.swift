@@ -11,6 +11,8 @@ struct PanchamApp: App {
                     prefs.enqueueOpenURL(url)
                 }
         }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1360, height: 880)
         .handlesExternalEvents(matching: ["*"])
         .commands {
             CommandGroup(replacing: .newItem) {}

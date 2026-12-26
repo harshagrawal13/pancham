@@ -188,8 +188,9 @@ final class RewriteRegressionTests: XCTestCase {
         um.groupsByEvent = false
         let comp = Composition(title: "Undo", taal: .teentaal)
         comp.undoManager = um
-        let focus = EditorFocusStub(comp)
-        um.beginUndoGrouping(); focus.type("S", cell: 0); um.endUndoGrouping()
+        let writer = Writer()
+        writer.begin(comp)
+        um.beginUndoGrouping(); writer.press(.letter("S")); um.endUndoGrouping()
         um.beginUndoGrouping(); comp.changeTaal(to: .kaharwa); um.endUndoGrouping()
 
         um.undo()                                       // the taal: replaces every cell object
@@ -245,18 +246,5 @@ final class RewriteRegressionTests: XCTestCase {
         try storage.write(Data("{}".utf8), to: from)
         try storage.moveItem(from: from, to: storage.libraryRoot.appendingPathComponent("yaman.pancham"))
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: storage.libraryRoot.path), ["yaman.pancham"])
-    }
-}
-
-/// What `EditorFocus` does when a cell edit is committed (the view layer isn't in the test target).
-@MainActor
-private struct EditorFocusStub {
-    let comp: Composition
-    init(_ comp: Composition) { self.comp = comp }
-    func type(_ text: String, cell: Int) {
-        let box = comp.sections[0].lines[0].cells[cell]
-        let before = box.text
-        box.text = text
-        comp.registerCellUndo(section: 0, line: 0, cell: cell, restoring: before)
     }
 }

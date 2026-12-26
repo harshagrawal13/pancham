@@ -56,6 +56,7 @@ targets:
       - path: Pancham/App/Preferences.swift
       - path: Pancham/Document/Composition.swift
       - path: Pancham/Document/Taal.swift
+      - path: Pancham/Document/Writer.swift
       - path: Pancham/Audio/Alankar.swift
       - path: Pancham/Audio/EventCursor.swift
       - path: Pancham/Audio/TablaTheka.swift

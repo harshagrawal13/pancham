@@ -13,7 +13,7 @@ struct LibraryFile: Identifiable, Hashable, Sendable {
     var subtitle: String {
         if isCorrupt { return "Unreadable file" }
         let parts = [taal, laya].filter { !$0.isEmpty }
-        if !parts.isEmpty { return parts.joined(separator: " · ") }
+        if !parts.isEmpty { return parts.joined(separator: ", ") }
         return raga.isEmpty ? "—" : raga
     }
 }
@@ -311,6 +311,23 @@ final class Library {
         } catch {
             return nil
         }
+    }
+
+    /// Moves a notation into a folder, or out of its folder to the top of the library.
+    @discardableResult
+    func move(_ url: URL, to folder: URL?) -> URL? {
+        let src = url.standardizedFileURL
+        let dir = (folder ?? root).standardizedFileURL
+        if src.deletingLastPathComponent().standardizedFileURL.path == dir.path { return src }
+        let dest = uniqueFileURL(in: dir, base: src.deletingPathExtension().lastPathComponent, ext: src.pathExtension)
+        do {
+            try FileManager.default.moveItem(at: src, to: dest)
+        } catch {
+            return nil
+        }
+        onEvent?(.renamed(from: src, to: dest))
+        reload()
+        return dest
     }
 
     @discardableResult

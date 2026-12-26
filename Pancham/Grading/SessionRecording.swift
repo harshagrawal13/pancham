@@ -6,16 +6,27 @@ struct TimedSound: Sendable {
     private(set) var samples: [Float] = []
     /// Where each buffer began, in samples, and when, in seconds on the host's clock.
     private var marks: [(sample: Int, time: Double)] = []
-    private var end = 0.0
+    /// When the last buffer ended. Nil before there is one.
+    private(set) var end: Double?
 
     mutating func add(_ buffer: UnsafeBufferPointer<Float>, at time: Double) {
         guard !buffer.isEmpty else { return }
         // Sound that went missing leaves a silence, or everything after it would come too early.
-        let gap = marks.isEmpty ? 0 : time - end
+        let gap = end.map { time - $0 } ?? 0
         if gap > 0.03, gap < 60 { samples.append(contentsOf: repeatElement(0, count: Int(gap * EchoCanceller.sampleRate))) }
         marks.append((samples.count, time))
         samples.append(contentsOf: buffer)
         end = time + Double(buffer.count) / EchoCanceller.sampleRate
+    }
+
+    /// Only what was heard from `time` on, a buffer or so more.
+    func tail(from time: Double) -> TimedSound {
+        guard let first = marks.lastIndex(where: { $0.time <= time }) else { return self }
+        var out = TimedSound()
+        out.samples = Array(samples[marks[first].sample...])
+        out.marks = marks[first...].map { ($0.sample - marks[first].sample, $0.time) }
+        out.end = end
+        return out
     }
 
     /// The sound from `start` on, at exactly 16 kHz by the host's clock.

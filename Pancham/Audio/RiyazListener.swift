@@ -14,6 +14,10 @@ final class RiyazListener {
     /// Why the singer can't be heard. The session goes on without a grade.
     private(set) var trouble: Breakdown.Trouble?
 
+    /// How the notes landed so far, and the one being sung.
+    private(set) var marks = LiveMarks()
+
+    @ObservationIgnored private var watch: Task<Void, Never>?
     @ObservationIgnored private var microphone: Microphone?
     @ObservationIgnored private var stretches: [RecordedStretch] = []
     @ObservationIgnored private let live = LiveRecording()
@@ -21,12 +25,13 @@ final class RiyazListener {
     /// Matras of music so far, sung to or not.
     var matras: Int { stretches.reduce(0) { $0 + $1.played.matras.count } }
 
-    /// Listens from now until `finish`, whenever `playback` plays.
-    func start(with playback: PlaybackEngine) async {
+    /// Listens from now until `finish`, whenever `playback` plays. `sa` is asked for again as the session goes on.
+    func start(with playback: PlaybackEngine, sa: @escaping @MainActor () -> Int) async {
         guard state == .idle else { return }
         state = .listening
         trouble = nil
         stretches = []
+        marks = LiveMarks()
 
         if await AVCaptureDevice.requestAccess(for: .audio) {
             // The person may have finished while macOS was asking.
@@ -44,7 +49,31 @@ final class RiyazListener {
         }
         playback.onStretch = { [weak self] stretch in
             self?.keep()
-            if let stretch { live.begin(stretch) }
+            guard let stretch else { return }
+            live.begin(stretch)
+            self?.marks.begin(at: Int((stretch.matra - 1e-3).rounded(.up)))
+        }
+        if microphone != nil { watch = Task { [weak self] in await self?.follow(sa) } }
+    }
+
+    /// Marks each note as it is sung, a few times a second.
+    private func follow(_ sa: @MainActor () -> Int) async {
+        var judge = LiveJudge()
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard let (recorded, now) = live.latest(LiveJudge.window) else { continue }
+            let sa = sa(), before = judge
+            let (after, heard) = await Task.detached(priority: .userInitiated) {
+                var judge = before
+                let looks = judge.listen(to: recorded, until: now, sa: sa)
+                return (judge, looks)
+            }.value
+            judge = after
+            // The music may have moved on to another place meanwhile.
+            guard let heard, !Task.isCancelled, live.isPlaying(recorded.played.origin) else { continue }
+            var next = marks
+            next.add(heard)
+            if next != marks { marks = next }
         }
     }
 
@@ -68,6 +97,8 @@ final class RiyazListener {
     }
 
     private func close(_ playback: PlaybackEngine) {
+        watch?.cancel()
+        watch = nil
         keep()
         playback.onStretch = nil
         playback.onOutput = nil
@@ -109,6 +140,24 @@ private final class LiveRecording: @unchecked Sendable {
             return RecordedStretch(played: PlayedStretch(origin: zero, bpm: stretch.bpm, matras: first..<last),
                                    voice: voice, sound: played)
         }
+    }
+
+    /// The last seconds of the stretch being played, and the moment they end.
+    func latest(_ seconds: Double) -> (RecordedStretch, Double)? {
+        lock.withLock {
+            guard let stretch, let end = voice.end, let soundEnd = played.end else { return nil }
+            let now = min(end, soundEnd), matra = 60 / stretch.bpm
+            let first = Int((stretch.matra - 1e-3).rounded(.up))
+            let last = Int(stretch.matra + (now - stretch.heardAt) / matra)
+            guard last > first else { return nil }
+            let from = now - seconds - 0.5
+            return (RecordedStretch(played: PlayedStretch(origin: stretch.heardAt - stretch.matra * matra, bpm: stretch.bpm, matras: first..<last),
+                                    voice: voice.tail(from: from), sound: played.tail(from: from)), now)
+        }
+    }
+
+    func isPlaying(_ origin: Double) -> Bool {
+        lock.withLock { stretch.map { $0.heardAt - $0.matra * 60 / $0.bpm == origin } ?? false }
     }
 
     func addVoice(_ samples: UnsafeBufferPointer<Float>, at time: Double) {

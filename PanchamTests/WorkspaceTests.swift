@@ -81,4 +81,45 @@ final class WorkspaceTests: XCTestCase {
         ws.loadSelected()
         XCTAssertEqual(CompositionStore.load(from: file).title, "Typed just before switching")
     }
+
+    func testMovingTheOpenSongToAFolderKeepsItOpenAndSavesItsTyping() async throws {
+        let (ws, file) = workspace()
+        await loaded(ws)
+        let folder = try XCTUnwrap(ws.createFolder(named: "Yaman"))
+        ws.composition.raga = "Typed just before the move"
+        ws.move(file, to: folder)
+        let moved = folder.appendingPathComponent("Song.pancham").standardizedFileURL
+        XCTAssertEqual(ws.selectedURL, moved)
+        XCTAssertTrue(ws.isSelectionLoaded)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(CompositionStore.load(from: moved).raga, "Typed just before the move")
+
+        ws.composition.raga = "Typed after it"
+        ws.flushEdits()
+        XCTAssertEqual(CompositionStore.load(from: moved).raga, "Typed after it")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    func testAMoveNeverReplacesASongOfTheSameName() throws {
+        let (ws, file) = workspace()
+        let folder = try XCTUnwrap(ws.createFolder(named: "Yaman"))
+        let other = folder.appendingPathComponent("Song.pancham")
+        try CompositionStore.save(Composition(title: "Another"), to: other)
+        ws.move(file, to: folder)
+        XCTAssertEqual(CompositionStore.load(from: other).title, "Another")
+        XCTAssertEqual(CompositionStore.load(from: folder.appendingPathComponent("Song 2.pancham")).title, "Song")
+    }
+
+    func testLooseSongsAreSortedIntoRaagFolders() throws {
+        let (ws, file) = workspace()                // names no raag
+        _ = try XCTUnwrap(ws.createFolder(named: "yaman"))
+        for (name, raga) in [("A", "Yaman"), ("B", "Bhoopali")] {
+            try CompositionStore.save(Composition(title: name, raga: raga), to: ws.library.root.appendingPathComponent("\(name).pancham"))
+        }
+        ws.library.reload()
+        ws.sortByRaga()
+        XCTAssertEqual(ws.library.folders.map(\.name), ["Bhoopali", "yaman"])
+        XCTAssertEqual(ws.library.folders.map { $0.files.map(\.displayName) }, [["B"], ["A"]])
+        XCTAssertEqual(ws.library.looseFiles.map(\.url), [file.standardizedFileURL])
+    }
 }

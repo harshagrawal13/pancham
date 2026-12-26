@@ -189,7 +189,7 @@ final class GradingTests: XCTestCase {
         let voice = tone({ line[Int($0 / PitchTrack.step)] }, [0.6, 1, 0.7, 0.3, 0.2])
         let nobody = [Float](repeating: 0, count: count)
 
-        func judged(_ voice: [Float]) -> [JudgedNote] {
+        func recorded(_ voice: [Float]) -> RecordedStretch {
             // The speaker's delay, and a wall that sends the sound back.
             let heard = (0..<count).map { i -> Float in
                 let direct: Float = i >= 900 ? played[i - 900] : 0
@@ -206,9 +206,9 @@ final class GradingTests: XCTestCase {
                 return out
             }
             let stretch = PlayedStretch(origin: 100 - Double(start) * Self.matra, bpm: 80, matras: matras)
-            return SessionRecording([RecordedStretch(played: stretch, voice: timed(heard, rate: 16_000), sound: timed(played, rate: 16_000))])
-                .judge(sa: Self.sa)
+            return RecordedStretch(played: stretch, voice: timed(heard, rate: 16_000), sound: timed(played, rate: 16_000))
         }
+        func judged(_ voice: [Float]) -> [JudgedNote] { SessionRecording([recorded(voice)]).judge(sa: Self.sa) }
         let sung = judged(voice)
         let slides = sung.filter {
             if case .sung(_, let arrival?, _) = $0.outcome { arrival.fault == .slide } else { false }
@@ -219,6 +219,48 @@ final class GradingTests: XCTestCase {
 
         let alone = judged(nobody)
         XCTAssertTrue(alone.allSatisfy { if case .unheard = $0.outcome { true } else { false } }, "the sitar must never be graded")
+
+        /// The marks as they build up, from no more than had been recorded by then: looks taken while a note is still
+        /// being sung.
+        func live(_ voice: [Float], every step: Int = 1) -> (marks: LiveMarks, everShown: Set<Int>) {
+            let whole = recorded(voice)
+            var judge = LiveJudge(), marks = LiveMarks(), shown: Set<Int> = []
+            marks.begin(at: start)
+            for end in stride(from: start + 3, to: matras.upperBound, by: step) {
+                let now = 100 + (Double(end - start) + 0.7) * Self.matra
+                let recent = RecordedStretch(played: PlayedStretch(origin: whole.played.origin, bpm: 80, matras: start..<end),
+                                             voice: whole.voice.part(until: now), sound: whole.sound.part(until: now))
+                marks.add(judge.listen(to: recent, until: now, sa: Self.sa) ?? [])
+                shown.formUnion(notes.map(\.start).filter { marks[$0] != nil })
+            }
+            return (marks, shown)
+        }
+        let flatPa = Self.line(Singer(off: { note, _ in note.swar == 7 ? -55 : 0 }, wobble: 8), matras)
+        let (marks, _) = live(tone({ flatPa[Int($0 / PitchTrack.step)] }, [0.6, 1, 0.7, 0.3, 0.2]), every: 2)
+        let shown = notes.compactMap { note in marks[note.start].map { (note.swar, $0) } }
+        XCTAssertGreaterThanOrEqual(shown.count, notes.count * 7 / 10)
+        XCTAssertTrue(marks.isHearing)
+        let pa = shown.filter { $0.0 == 7 }, others = shown.filter { $0.0 != 7 }
+        XCTAssertGreaterThanOrEqual(pa.filter { $0.1 == .low }.count * 10, pa.count * 8)
+        XCTAssertGreaterThanOrEqual(others.filter { $0.1 == .inTune }.count * 10, others.count * 9)
+
+        let (silent, everShown) = live(nobody)
+        XCTAssertTrue(everShown.isEmpty, "the sitar must never turn a note green")
+        XCTAssertTrue(silent.isDeaf)
+    }
+
+    func testMarksOfAPhraseSungAgainStartAfresh() throws {
+        let start = Self.part.lowerBound, part = start..<(start + 14)
+        let judged = NoteJudge.judge(PitchTrack(pitches: Self.line(Singer(), part)), sa: Self.sa, stretch: Self.stretch(part))
+        var marks = LiveMarks()
+        marks.begin(at: start)
+        marks.add(judged.map { .init(start: $0.note.start, mark: LiveMark($0), isOver: true) })
+        XCTAssertEqual(marks[start + 2], .inTune)
+        XCTAssertEqual(marks[start + 6], .inTune)
+        marks.begin(at: start + 4)
+        XCTAssertEqual(marks[start + 2], .inTune)
+        XCTAssertNil(marks[start + 6])
+        XCTAssertFalse(marks.isDeaf)
     }
 
     func testTwoClocksAreBroughtTogether() {
@@ -234,5 +276,16 @@ final class GradingTests: XCTestCase {
         for i in stride(from: 100, to: aligned.count, by: 4_321) {
             XCTAssertEqual(aligned[i], Float(sin(2 * .pi * 200 * (1 + Double(i) / 16_000))), accuracy: 0.03)
         }
+    }
+}
+
+private extension TimedSound {
+    /// The last seconds of what had been recorded by `time`.
+    func part(until time: Double) -> TimedSound {
+        var out = TimedSound()
+        let from = max(100, time - LiveJudge.window - 0.5)
+        let samples = aligned(from: from, count: Int((time - from) * EchoCanceller.sampleRate))
+        samples.withUnsafeBufferPointer { out.add($0, at: from) }
+        return out
     }
 }

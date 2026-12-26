@@ -9,27 +9,27 @@ struct SwaraView: View {
         ZStack {
             Text(token.glyph)
                 .font(Theme.devanagari(fontSize))
-                .foregroundStyle(token.isSustain ? color.opacity(0.55) : color)
+                .foregroundStyle(token.isSustain ? color.opacity(0.45) : color)
                 .underline(token.isKomal, color: color)
 
             if token.isTaar {
                 Circle()
                     .fill(color)
-                    .frame(width: max(2.5, fontSize * 0.16), height: max(2.5, fontSize * 0.16))
+                    .frame(width: max(2.5, fontSize * 0.15), height: max(2.5, fontSize * 0.15))
                     .offset(y: -fontSize * 0.68)
             }
 
             if token.isMandra {
                 Circle()
                     .fill(color)
-                    .frame(width: max(2.5, fontSize * 0.16), height: max(2.5, fontSize * 0.16))
+                    .frame(width: max(2.5, fontSize * 0.15), height: max(2.5, fontSize * 0.15))
                     .offset(y: fontSize * 0.66)
             }
 
             if token.isTivra {
                 Rectangle()
                     .fill(color)
-                    .frame(width: 1.2, height: max(5, fontSize * 0.34))
+                    .frame(width: max(1.2, fontSize * 0.06), height: max(5, fontSize * 0.34))
                     .offset(y: -fontSize * 0.68)
             }
         }
@@ -37,29 +37,20 @@ struct SwaraView: View {
     }
 }
 
-struct RenderedCell: View {
+/// The swaras of one matra. Several share its width.
+struct MatraView: View {
     let text: String
-    var baseSize: CGFloat = 17
+    let size: CGFloat
+    let width: CGFloat
     var color: Color = Theme.ink
 
     var body: some View {
         let tokens = SwaraParser.parse(cell: text)
-        if tokens.isEmpty {
-            Color.clear
-        } else {
-            let scale: CGFloat = switch tokens.count {
-            case 1:  1.0
-            case 2:  0.78
-            case 3:  0.68
-            default: 0.56
-            }
-            HStack(spacing: 1) {
-                ForEach(tokens) { tok in
-                    SwaraView(token: tok, fontSize: baseSize * scale, color: color)
-                }
-            }
-            .minimumScaleFactor(0.72)
-            .lineLimit(1)
+        let scale: CGFloat = [1, 1, 0.75, 0.64, 0.54][min(4, tokens.count)]
+        let fitted = min(size * scale, width / (1.12 * CGFloat(max(1, tokens.count))))
+        HStack(spacing: 1) {
+            ForEach(tokens) { SwaraView(token: $0, fontSize: fitted, color: color) }
         }
+        .lineLimit(1)
     }
 }

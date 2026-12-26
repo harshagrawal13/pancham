@@ -65,6 +65,9 @@ final class LibraryWorkspace {
         return !account.canEdit(storage.scope(of: url))
     }
 
+    /// Whether the selection is the notation already on the page, as after a rename or a move.
+    var isSelectionLoaded: Bool { selectedURL != nil && selectedURL == loadedURL && loadTask == nil }
+
     func canEdit(url: URL) -> Bool {
         account.canEdit(storage.scope(of: url))
     }
@@ -257,6 +260,32 @@ final class LibraryWorkspace {
                 selectedURL = remapped
             }
         }
+    }
+
+    /// Moves a notation to a folder of its own library, or to the top of it.
+    func move(_ url: URL, to folder: URL?) {
+        let src = url.standardizedFileURL
+        if loadedURL == src { flushEdits() }        // unsaved typing goes to the old path before the move
+        guard let dest = (storage.isGlobal(src) ? global : library).move(src, to: folder)?.standardizedFileURL else {
+            flash("Couldn't move the song.")
+            return
+        }
+        if loadedURL == src { loadedURL = dest }
+        if selectedURL == src { selectedURL = dest }
+    }
+
+    /// Songs outside any folder that name a raag.
+    var unsortedByRaga: [LibraryFile] { library.looseFiles.filter { !$0.raga.isEmpty } }
+
+    /// Moves each of those into a folder named after its raag, made if it isn't there.
+    func sortByRaga() {
+        for file in unsortedByRaga {
+            let folder = library.folders.first { $0.name.localizedCaseInsensitiveCompare(file.raga) == .orderedSame }?.url
+                ?? library.createFolder(named: file.raga)
+            guard let folder else { flash("Couldn't create folder."); return }
+            move(file.url, to: folder)
+        }
+        engine.kick()
     }
 
     func delete(_ url: URL) {
