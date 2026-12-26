@@ -12,6 +12,7 @@ import shutil
 import signal
 import sys
 import threading
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -30,12 +31,18 @@ ALLOWED = [ME, "friend@pancham.test"]
 class DevAuth(A.Auth):
     """Sign-in with one code that always works. Only for a server that nothing outside this Mac can reach."""
 
+    def issue_code(self, raw_email, now=None, by_hand=False):
+        email = A.normalize_email(raw_email)
+        if not self.is_allowed(email):
+            raise A.AuthError(403, "email_not_allowed", "Pancham Dev only knows " + ", ".join(sorted(self.allowed)))
+        return email, CODE
+
     def verify_code(self, raw_email, code, now=None):
-        super().issue_code(raw_email, by_hand=True)            # refuses an email that isn't on the list
-        if str(code or "").strip() != CODE:
+        email, right = self.issue_code(raw_email)
+        if str(code or "").strip() != right:
             raise A.AuthError(403, "otp_expired", f"The code is always {CODE} here.")
         with self.lock:
-            return self._start_session(A.normalize_email(raw_email), A.time.time())
+            return self._start_session(email, time.time())
 
 
 class DevServer:

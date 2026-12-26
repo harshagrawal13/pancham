@@ -20,6 +20,19 @@ def post(server, path, body):
         return json.loads(r.read())
 
 
+class DevAuthTests(unittest.TestCase):
+    def test_the_same_code_always_works_and_only_for_the_known_emails(self):
+        auth = D.DevAuth(":memory:", stack.SECRET, allowed_emails=D.ALLOWED, admin_emails=[D.ADMIN])
+        self.addCleanup(auth.close)
+        for _ in range(2):
+            auth.issue_code(D.ME)
+            self.assertFalse(auth.verify_code(D.ME, D.CODE)["user"]["admin"])
+        self.assertTrue(auth.verify_code(D.ADMIN, D.CODE)["user"]["admin"])
+        for email, code in ((D.ME, "000000"), ("stranger@pancham.test", D.CODE)):
+            with self.assertRaises(D.A.AuthError):
+                auth.verify_code(email, code)
+
+
 @unittest.skipUnless(stack.available(), "needs postgresql@18, postgrest and dbmate")
 class DevServerTests(unittest.TestCase):
     def test_songs_and_sign_ins_are_kept(self):
