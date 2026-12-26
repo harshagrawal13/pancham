@@ -64,7 +64,7 @@ final class AuthSession {
             return URL(fileURLWithPath: dir, isDirectory: true)
         }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("Pancham", isDirectory: true)
+        return base.appendingPathComponent(Edition.name, isDirectory: true)
     }
 
     // MARK: - Sign In / Out

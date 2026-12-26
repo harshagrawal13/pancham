@@ -26,6 +26,11 @@
 	<string>$(PANCHAM_ACCESS_CLIENT_ID)</string>
 	<key>PanchamAccessClientSecret</key>
 	<string>$(PANCHAM_ACCESS_CLIENT_SECRET)</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>ATSApplicationFontsPath</key>
 	<string>Fonts</string>
 	<key>NSMicrophoneUsageDescription</key>
@@ -36,9 +41,9 @@
 			<key>CFBundleTypeName</key>
 			<string>Pancham Notation</string>
 			<key>CFBundleTypeRole</key>
-			<string>Editor</string>
+			<string>$(PANCHAM_FILE_ROLE)</string>
 			<key>LSHandlerRank</key>
-			<string>Owner</string>
+			<string>$(PANCHAM_FILE_RANK)</string>
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.harshagrawal.pancham.notation</string>

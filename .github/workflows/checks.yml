@@ -40,3 +40,13 @@ jobs:
           set -o pipefail
           xcodebuild test -project Pancham.xcodeproj -scheme Pancham -destination 'platform=macOS' \
             -only-testing:PanchamTests | grep -vE '^(    |$)'
+      - name: Build both apps and check that they stay apart
+        run: |
+          echo 'PANCHAM_ACCESS_CLIENT_ID = check-id' > Config/Local.xcconfig
+          echo 'PANCHAM_ACCESS_CLIENT_SECRET = check-secret' >> Config/Local.xcconfig
+          xcodebuild -project Pancham.xcodeproj -scheme Pancham -configuration Release \
+            -destination 'platform=macOS' -derivedDataPath build/release -quiet build
+          scripts/dev build
+          scripts/check_editions build/release/Build/Products/Release/Pancham.app "$HOME/Applications/Pancham Dev.app"
+      - name: Pancham Dev opens and fetches its songs from its own server
+        run: scripts/check_dev_opens

@@ -46,21 +46,32 @@ def available():
 
 
 class Stack:
+    """`data` is a folder to keep the database in between runs. Without it the database goes too."""
+
+    def __init__(self, data=None, rest_port=None):
+        self.data, self.rest_port = data, rest_port
+
     def start(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="pn-"))
         self.env = {**os.environ, "LC_ALL": "en_US.UTF-8"}      # macOS postmaster won't start without a locale
-        self.pg_port, self.rest_port = free_port(), free_port()
+        self.data = self.data or self.tmp / "data"
+        self.pg_port, self.rest_port = free_port(), self.rest_port or free_port()
         self.postgrest = None
         try:
-            self._run("initdb", "-D", self.tmp / "data", "-U", USER, "-E", "UTF8", "--auth-local=trust",
-                      "--auth-host=scram-sha-256", "--no-instructions")
-            self._run("pg_ctl", "-D", self.tmp / "data", "-l", self.tmp / "pg.log", "-w", "start", "-o",
+            is_new = not self.data.exists()
+            if is_new:
+                self._run("initdb", "-D", self.data, "-U", USER, "-E", "UTF8", "--auth-local=trust",
+                          "--auth-host=scram-sha-256", "--no-instructions")
+            elif (self.data / "postmaster.pid").exists():        # the last run was killed before it could stop it
+                self._stop_postgres()
+            self._run("pg_ctl", "-D", self.data, "-l", self.tmp / "pg.log", "-w", "start", "-o",
                       f"-p {self.pg_port} -k {self.tmp} -c listen_addresses=127.0.0.1")
-            self.psql("postgres", "create database pancham", "create role pancham_anon nologin",
-                      "create role pancham_authenticator login noinherit password 'test'",
-                      "grant pancham_anon to pancham_authenticator",
-                      "revoke all on database pancham from public",
-                      "grant connect on database pancham to pancham_authenticator")
+            if is_new:
+                self.psql("postgres", "create database pancham", "create role pancham_anon nologin",
+                          "create role pancham_authenticator login noinherit password 'test'",
+                          "grant pancham_anon to pancham_authenticator",
+                          "revoke all on database pancham from public",
+                          "grant connect on database pancham to pancham_authenticator")
             self.dbmate("up")
             conf = self.tmp / "postgrest.conf"
             conf.write_text("\n".join([
@@ -82,9 +93,12 @@ class Stack:
             self.postgrest.terminate()
             self.postgrest.wait(10)
             self.rest_log.close()
-        subprocess.run([find("pg_ctl"), "-D", str(self.tmp / "data"), "-m", "fast", "-w", "stop"],
-                       env=self.env, capture_output=True)
+        self._stop_postgres()
         shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _stop_postgres(self):
+        subprocess.run([find("pg_ctl"), "-D", str(self.data), "-m", "fast", "-w", "stop"],
+                       env=self.env, capture_output=True)
 
     def _run(self, tool, *args):
         return subprocess.run([find(tool), *map(str, args)], env=self.env, check=True,

@@ -1,0 +1,78 @@
+#!/bin/bash
+# Pancham Dev: this checkout as an app of its own, beside the everyday Pancham, with its own server and songs.
+#
+#   scripts/dev          build it, put it in ~/Applications, start its server and open it
+#   scripts/dev build    build it and put it in ~/Applications
+#   scripts/dev start    start its server (again), with this checkout's migrations
+#   scripts/dev stop     stop its server
+#   scripts/dev reset    delete its songs and data, and begin again from the samples
+#
+# None of this touches the everyday Pancham, its data or kamaji.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+name="Pancham Dev"
+data="$HOME/Library/Application Support/$name"
+app="$HOME/Applications/$name.app"
+log="$data/server.log"
+
+server_pids() { pgrep -f '[Pp]ython.* -I .*server/dev_server[.]py' || true; }
+
+need_app_closed() {
+  if pgrep -x "$name" >/dev/null; then
+    echo "$name is open. Quit it first." >&2
+    exit 1
+  fi
+}
+
+build() {
+  need_app_closed
+  xcodebuild -project Pancham.xcodeproj -scheme Pancham -configuration Debug -destination 'platform=macOS' \
+    -derivedDataPath build/dev -quiet build
+  mkdir -p "$(dirname "$app")"
+  rm -rf "$app"
+  ditto "build/dev/Build/Products/Debug/$name.app" "$app"
+  echo "Built $app"
+}
+
+stop() {
+  local pids i
+  pids=$(server_pids)
+  [ -n "$pids" ] || return 0
+  kill $pids
+  for i in $(seq 60); do
+    [ -n "$(server_pids)" ] || return 0
+    sleep 0.5
+  done
+  echo "The server didn't stop." >&2
+  exit 1
+}
+
+start() {
+  local pid i
+  stop
+  mkdir -p "$data"
+  rm -f "$log"
+  nohup python3 -I "$PWD/server/dev_server.py" "$data/server" >"$log" 2>&1 </dev/null &
+  pid=$!
+  for i in $(seq 120); do
+    if grep -qs "server is ready" "$log"; then
+      cat "$log"
+      return 0
+    fi
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.5
+  done
+  echo "The server didn't start:" >&2
+  cat "$log" >&2
+  exit 1
+}
+
+case "${1:-open}" in
+  open)  build; start; open "$app" ;;
+  build) build ;;
+  start) start ;;
+  stop)  stop ;;
+  reset) need_app_closed; stop; rm -rf "$data"; echo "Pancham Dev's songs and data are gone. The next start adds the samples." ;;
+  *)     sed -n '2,11p' "$0"; exit 2 ;;
+esac

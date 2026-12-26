@@ -16,7 +16,7 @@ struct LoginView: View {
     var body: some View {
         VStack(spacing: 0) {
             PanchamLogo(height: 104)
-            Text("Pancham")
+            Text(Edition.name)
                 .font(Theme.serif(.display))
                 .foregroundStyle(Theme.ink)
                 .padding(.top, 18)
@@ -54,6 +54,13 @@ struct LoginView: View {
                         WordButton("Send it again", action: sendCode)
                         WordButton("Use another email", action: startOver)
                     }
+                }
+
+                if let hint = Edition.signInHint {
+                    Text(verbatim: hint)
+                        .font(Theme.ui(.body))
+                        .foregroundStyle(Theme.soft)
+                        .textSelection(.enabled)
                 }
 
                 if let error {
