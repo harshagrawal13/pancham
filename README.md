@@ -16,15 +16,26 @@ A native macOS app for writing Hindustani classical music notations in the Bhatk
 
 ## Running it
 
-Open `Pancham.xcodeproj` in Xcode 16+ on macOS 15 Sequoia, select the `Pancham` scheme, and hit Run. Or from the CLI:
+There are two apps, which can be open side by side:
+
+- **Pancham** is the everyday app, with your songs. It is the Release build.
+- **Pancham Dev** is for trying changes. It is the Debug build, with its own icon, data and server on this Mac, and sample songs that stay between runs.
 
 ```
-xcodegen generate   # regenerate .xcodeproj from project.yml (only needed if you changed it)
-xcodebuild -project Pancham.xcodeproj -scheme Pancham -destination 'platform=macOS' build
-open ~/Library/Developer/Xcode/DerivedData/Pancham-*/Build/Products/Debug/Pancham.app
+brew install postgresql@18 postgrest dbmate    # once
+scripts/dev
 ```
 
-Requires Xcode 16+ and `brew install xcodegen` if you want to regenerate the project file from `project.yml`.
+builds Pancham Dev from this checkout, puts it in `~/Applications`, starts its server and opens it. Sign in as `me@pancham.test` with the code `123456`. `scripts/dev start` starts the server again after a restart, `stop` stops it, and `reset` goes back to the samples.
+
+To build the everyday app (it needs `Config/Local.xcconfig` to reach the server):
+
+```
+xcodebuild -project Pancham.xcodeproj -scheme Pancham -configuration Release -destination 'platform=macOS' \
+  -derivedDataPath build/release build      # makes build/release/Build/Products/Release/Pancham.app
+```
+
+Requires Xcode 16+ on macOS 15 Sequoia. After changing `project.yml`, run `xcodegen generate` (`brew install xcodegen`).
 
 ## Input DSL
 

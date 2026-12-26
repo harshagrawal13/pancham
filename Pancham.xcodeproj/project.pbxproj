@@ -31,6 +31,7 @@
 		32008B14F2B4FBA887D72215 /* TunerEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 491EBB6D5C534DF869AA2AC6 /* TunerEngine.swift */; };
 		37F73666AC1C1248634C88B0 /* TanpuraStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7630801A1D06C5DFA9B224E4 /* TanpuraStage.swift */; };
 		3E4C186BC6498D216025BCD2 /* sitar.sf2 in Resources */ = {isa = PBXBuildFile; fileRef = 0B032AE5A635ED553EF5A17B /* sitar.sf2 */; };
+		7E1D0A5C3B9248F6A1C4D201 /* EditionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E1D0A5C3B9248F6A1C4D202 /* EditionTests.swift */; };
 		49B6113BC9F355D6D1CBC704 /* GradingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11D83CC1FB56AC8435F8FC8C /* GradingTests.swift */; };
 		4BCA4D215C508C6317DFB8C5 /* tabla.sf2 in Resources */ = {isa = PBXBuildFile; fileRef = DAFB46DA9CB1641F3498029F /* tabla.sf2 */; };
 		4E0E72583AED0F2B672D1E61 /* AuthSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C677E1B8B9109EF84D53F9E /* AuthSession.swift */; };
@@ -124,6 +125,7 @@
 		0B032AE5A635ED553EF5A17B /* sitar.sf2 */ = {isa = PBXFileReference; path = sitar.sf2; sourceTree = "<group>"; };
 		0C3F4914F472C3D8BDE6CC91 /* AlankarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlankarTests.swift; sourceTree = "<group>"; };
 		0EA7203A312C5EA5150CBEFF /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		7E1D0A5C3B9248F6A1C4D202 /* EditionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditionTests.swift; sourceTree = "<group>"; };
 		11D83CC1FB56AC8435F8FC8C /* GradingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GradingTests.swift; sourceTree = "<group>"; };
 		138A9CC3A493B2E3E7E37526 /* KeyMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyMonitor.swift; sourceTree = "<group>"; };
 		179F6E46E3CB7B9DA4341403 /* ThekaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThekaView.swift; sourceTree = "<group>"; };
@@ -264,6 +266,7 @@
 			children = (
 				0C3F4914F472C3D8BDE6CC91 /* AlankarTests.swift */,
 				7CE42A5D92C028F04D4D57CC /* EventCursorTests.swift */,
+				7E1D0A5C3B9248F6A1C4D202 /* EditionTests.swift */,
 				11D83CC1FB56AC8435F8FC8C /* GradingTests.swift */,
 				ABC465B36381DA5167856EA5 /* PracticeLogTests.swift */,
 				01AEC69AA4F98F040F36DCA8 /* RewriteRegressionTests.swift */,
@@ -566,6 +569,7 @@
 				81C3E6199A45C0420FE7E233 /* EchoCanceller.swift in Sources */,
 				B2648F380C008382A4BC04DA /* EventCursor.swift in Sources */,
 				2319E9F5D5383F14FCDB0AD3 /* EventCursorTests.swift in Sources */,
+				7E1D0A5C3B9248F6A1C4D201 /* EditionTests.swift in Sources */,
 				49B6113BC9F355D6D1CBC704 /* GradingTests.swift in Sources */,
 				5DCC02B8CC3CBD955CA21C7A /* Library.swift in Sources */,
 				DC949112DBD1A83FC8FEC6EE /* LibraryWorkspace.swift in Sources */,
@@ -622,7 +626,6 @@
 		};
 		4FEE7750857BC37896412C22 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 4BC414EB028768B79584581F /* Pancham.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -696,7 +699,7 @@
 		87C7A7BD4A529EEEB67C63A4 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconDev;
 				CODE_SIGN_ENTITLEMENTS = Pancham/Pancham.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
 				INFOPLIST_FILE = Pancham/Info.plist;
@@ -704,6 +707,10 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
+				PANCHAM_FILE_RANK = None;
+				PANCHAM_FILE_ROLE = None;
+				PRODUCT_BUNDLE_IDENTIFIER = com.harshagrawal.pancham.dev;
+				PRODUCT_NAME = "Pancham Dev";
 				SDKROOT = macosx;
 				SWIFT_OBJC_BRIDGING_HEADER = Pancham/Audio/PlayerStart.h;
 			};
@@ -720,6 +727,8 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
+				PANCHAM_FILE_RANK = Owner;
+				PANCHAM_FILE_ROLE = Editor;
 				SDKROOT = macosx;
 				SWIFT_OBJC_BRIDGING_HEADER = Pancham/Audio/PlayerStart.h;
 			};

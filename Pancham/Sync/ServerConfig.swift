@@ -1,14 +1,29 @@
 import Foundation
 
-/// Where Pancham's backend lives (kamaji) and optional Cloudflare Access service token headers.
+/// Which of the two apps this is. A debug build is Pancham Dev, which has its own name, icon, data folder and
+/// server on this Mac (`scripts/dev`), and isn't built with kamaji's addresses or token. A release build is Pancham.
+enum Edition {
+    #if DEBUG
+    static let name = "Pancham Dev"
+    static let authURL = URL(string: "http://127.0.0.1:18005")!
+    static let restURL = URL(string: "http://127.0.0.1:13004")!
+    static let offlineMessage = "Pancham Dev's own server isn't running. Start it with: scripts/dev start"
+    static let signInHint: String? = "Sign in as me@pancham.test with the code 123456."
+    #else
+    static let name = "Pancham"
+    static let authURL = URL(string: "https://pancham.harsh-agrawal.com")!
+    static let restURL = URL(string: "https://pancham-api.harsh-agrawal.com")!
+    static let offlineMessage = "Can't reach the Pancham server. Your changes are kept and will sync when it's back."
+    static let signInHint: String? = nil
+    #endif
+}
+
+/// Where this edition's backend lives and optional Cloudflare Access service token headers.
 struct ServerConfig: Sendable, Equatable {
     var authURL: URL
     var restURL: URL
     var accessClientID: String?
     var accessClientSecret: String?
-
-    static let productionAuthURL = URL(string: "https://pancham.harsh-agrawal.com")!
-    static let productionRestURL = URL(string: "https://pancham-api.harsh-agrawal.com")!
 
     static func load(
         environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -23,8 +38,8 @@ struct ServerConfig: Sendable, Equatable {
             return nil
         }
         return ServerConfig(
-            authURL: value(env: "PANCHAM_AUTH_URL", key: "PanchamAuthURL").flatMap(URL.init(string:)) ?? productionAuthURL,
-            restURL: value(env: "PANCHAM_REST_URL", key: "PanchamRestURL").flatMap(URL.init(string:)) ?? productionRestURL,
+            authURL: value(env: "PANCHAM_AUTH_URL", key: "PanchamAuthURL").flatMap(URL.init(string:)) ?? Edition.authURL,
+            restURL: value(env: "PANCHAM_REST_URL", key: "PanchamRestURL").flatMap(URL.init(string:)) ?? Edition.restURL,
             accessClientID: value(env: "PANCHAM_ACCESS_CLIENT_ID", key: "PanchamAccessClientID"),
             accessClientSecret: value(env: "PANCHAM_ACCESS_CLIENT_SECRET", key: "PanchamAccessClientSecret")
         )
@@ -58,7 +73,7 @@ enum RemoteError: Error, Equatable, LocalizedError, Sendable {
     var errorDescription: String? {
         switch self {
         case .offline:
-            return "Can't reach the Pancham server. Your changes are kept and will sync when it's back."
+            return Edition.offlineMessage
         case .signedOut:
             return "You've been signed out. Please sign in again."
         case .conflict:

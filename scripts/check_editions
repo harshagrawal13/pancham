@@ -1,0 +1,35 @@
+#!/bin/bash
+# Checks a built Pancham and a built Pancham Dev against each other: separate apps, and nothing of kamaji in Dev.
+#
+#   scripts/check_editions path/to/Pancham.app "path/to/Pancham Dev.app"
+set -euo pipefail
+everyday=$1 dev=$2
+
+expect() {  # app, Info.plist key, value
+  local got
+  got=$(/usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist")
+  if [ "$got" != "$3" ]; then
+    echo "$(basename "$1"): $2 is '$got', not '$3'" >&2
+    exit 1
+  fi
+}
+expect "$everyday" CFBundleIdentifier com.harshagrawal.pancham
+expect "$everyday" CFBundleIconName AppIcon
+expect "$everyday" CFBundleDocumentTypes:0:LSHandlerRank Owner
+expect "$everyday" CFBundleDocumentTypes:0:CFBundleTypeRole Editor
+expect "$dev" CFBundleIdentifier com.harshagrawal.pancham.dev
+expect "$dev" CFBundleIconName AppIconDev
+expect "$dev" CFBundleDocumentTypes:0:LSHandlerRank None
+expect "$dev" CFBundleDocumentTypes:0:CFBundleTypeRole None
+expect "$dev" PanchamAccessClientID ""
+expect "$dev" PanchamAccessClientSecret ""
+
+if grep -rqa 'harsh-agrawal\.com' "$dev"; then
+  echo "Pancham Dev was built with kamaji's address" >&2
+  exit 1
+fi
+if ! grep -rqa 'harsh-agrawal\.com' "$everyday"; then
+  echo "Pancham was built without kamaji's address" >&2
+  exit 1
+fi
+echo "Pancham and Pancham Dev are separate apps, and Pancham Dev has no way to kamaji."
