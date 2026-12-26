@@ -15,10 +15,9 @@ concurrency:
 jobs:
   checks:
     name: Build and test
-    # The oldest macOS Pancham supports. Intel, because GitHub often has no Apple silicon Mac to spare and then
-    # drops the run after 15 minutes.
-    runs-on: macos-15-intel
-    timeout-minutes: 45
+    # The oldest macOS Pancham supports. GitHub also has more of these to spare than macos-26.
+    runs-on: macos-15
+    timeout-minutes: 30
     env:
       # Without the database tools, the sync and database tests fail here instead of skipping.
       # xcodebuild hands TEST_RUNNER_X to the tests as X.

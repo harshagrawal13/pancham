@@ -23,8 +23,7 @@ USER = getpass.getuser()
 
 
 def find(name):
-    for d in ("/opt/homebrew/opt/postgresql@18/bin", "/opt/homebrew/bin",
-              "/usr/local/opt/postgresql@18/bin", "/usr/local/bin"):
+    for d in ("/opt/homebrew/opt/postgresql@18/bin", "/opt/homebrew/bin", "/usr/local/bin"):
         p = Path(d) / name
         if p.exists():
             return str(p)
