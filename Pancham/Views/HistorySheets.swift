@@ -26,15 +26,15 @@ struct HistoryView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("History")
-                        .font(Theme.serif(22))
+                        .font(Theme.serif(.heading))
                         .foregroundStyle(Theme.ink)
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(name)
-                            .font(Theme.serif(for: name, 15))
+                            .font(Theme.ui(.body))
                             .foregroundStyle(Theme.ink)
                         if !loading && loadError == nil {
                             Text("\(revisions.count) \(revisions.count == 1 ? "version" : "versions")")
-                                .font(Theme.ui(13))
+                                .font(Theme.ui(.label))
                                 .foregroundStyle(Theme.soft)
                         }
                     }
@@ -54,13 +54,13 @@ struct HistoryView: View {
             if loading {
                 VStack(spacing: 10) {
                     ProgressView()
-                    Text("Loading history…").font(Theme.ui(13)).foregroundStyle(Theme.soft)
+                    Text("Loading history…").font(Theme.ui(.label)).foregroundStyle(Theme.soft)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let loadError {
                 VStack(spacing: 10) {
                     Text(loadError)
-                        .font(Theme.ui(13))
+                        .font(Theme.ui(.label))
                         .foregroundStyle(Theme.accent)
                         .multilineTextAlignment(.center)
                     Button("Retry") {
@@ -71,7 +71,7 @@ struct HistoryView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if revisions.isEmpty {
                 Text("No revisions saved on the server yet.")
-                    .font(Theme.serif(15))
+                    .font(Theme.ui(.body))
                     .foregroundStyle(Theme.soft)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -80,11 +80,11 @@ struct HistoryView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 8) {
                                 Text("Rev \(rev.rev)")
-                                    .font(Theme.ui(14))
+                                    .font(Theme.ui(.body))
                                     .foregroundStyle(Theme.ink)
                                 if rev.rev == revisions.first?.rev {
                                     Text("Current")
-                                        .font(Theme.ui(13))
+                                        .font(Theme.ui(.label))
                                         .padding(.horizontal, 5)
                                         .padding(.vertical, 1)
                                         .background(Theme.accent.opacity(0.14))
@@ -93,7 +93,7 @@ struct HistoryView: View {
                                 }
                                 if rev.deleted {
                                     Text("Deleted")
-                                        .font(Theme.ui(13))
+                                        .font(Theme.ui(.label))
                                         .foregroundStyle(Theme.accent)
                                 }
                             }
@@ -109,7 +109,7 @@ struct HistoryView: View {
                                     Text("· \(note)")
                                 }
                             }
-                            .font(Theme.ui(13))
+                            .font(Theme.ui(.label))
                             .foregroundStyle(Theme.soft)
                         }
 
@@ -123,7 +123,7 @@ struct HistoryView: View {
                                     ProgressView().controlSize(.small)
                                 } else {
                                     Text("Restore")
-                                        .font(Theme.ui(13))
+                                        .font(Theme.ui(.label))
                                 }
                             }
                             .disabled(restoringRev != nil)
@@ -201,10 +201,10 @@ struct RecentlyDeletedView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Recently deleted")
-                        .font(Theme.serif(22))
+                        .font(Theme.serif(.heading))
                         .foregroundStyle(Theme.ink)
                     Text("Every deleted song is kept on the server and can be restored.")
-                        .font(Theme.serif(14))
+                        .font(Theme.ui(.body))
                         .foregroundStyle(Theme.ink)
                 }
                 Spacer()
@@ -222,13 +222,13 @@ struct RecentlyDeletedView: View {
             if loading {
                 VStack(spacing: 10) {
                     ProgressView()
-                    Text("Loading deleted songs…").font(Theme.ui(13)).foregroundStyle(Theme.soft)
+                    Text("Loading deleted songs…").font(Theme.ui(.label)).foregroundStyle(Theme.soft)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let loadError {
                 VStack(spacing: 10) {
                     Text(loadError)
-                        .font(Theme.ui(13))
+                        .font(Theme.ui(.label))
                         .foregroundStyle(Theme.accent)
                         .multilineTextAlignment(.center)
                     Button("Retry") {
@@ -239,7 +239,7 @@ struct RecentlyDeletedView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if docs.isEmpty {
                 Text("Nothing in Recently deleted.")
-                    .font(Theme.serif(15))
+                    .font(Theme.ui(.body))
                     .foregroundStyle(Theme.soft)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -248,11 +248,11 @@ struct RecentlyDeletedView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
                                 Text(doc.name)
-                                    .font(Theme.serif(for: doc.name, 16))
+                                    .font(Theme.ui(.body))
                                     .foregroundStyle(Theme.ink)
                                 if doc.scope == .global {
                                     Text("Shared")
-                                        .font(Theme.ui(13))
+                                        .font(Theme.ui(.label))
                                         .padding(.horizontal, 5)
                                         .padding(.vertical, 1)
                                         .background(Theme.words)
@@ -268,7 +268,7 @@ struct RecentlyDeletedView: View {
                                     Text((doc.folder.isEmpty ? "" : "· ") + Self.dateFormatter.string(from: date))
                                 }
                             }
-                            .font(Theme.ui(13))
+                            .font(Theme.ui(.label))
                             .foregroundStyle(Theme.soft)
                         }
 
@@ -281,7 +281,7 @@ struct RecentlyDeletedView: View {
                                 ProgressView().controlSize(.small)
                             } else {
                                 Text("Restore")
-                                    .font(Theme.ui(13))
+                                    .font(Theme.ui(.label))
                             }
                         }
                         .disabled(restoringID != nil)
@@ -341,7 +341,7 @@ private func inlineErrorBanner(_ message: String, onDismiss: @escaping () -> Voi
             .foregroundStyle(Theme.accent)
             .font(.system(size: 12))
         Text(message)
-            .font(Theme.ui(13))
+            .font(Theme.ui(.label))
             .foregroundStyle(Theme.ink)
             .lineLimit(2)
         Spacer()

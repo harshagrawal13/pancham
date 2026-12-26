@@ -18,9 +18,9 @@ struct PracticeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 40) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Your practice").font(Theme.serif(32)).foregroundStyle(Theme.ink)
+                    Text("Your practice").font(Theme.serif(.title)).foregroundStyle(Theme.ink)
                     if log.couldNotSave {
-                        Text("The last session couldn't be saved on this Mac.").font(Theme.ui(14)).foregroundStyle(Theme.accent)
+                        Text("The last session couldn't be saved on this Mac.").font(Theme.ui(.body)).foregroundStyle(Theme.accent)
                     }
                 }
                 HStack(alignment: .top, spacing: 56) {
@@ -43,7 +43,7 @@ struct PracticeView: View {
     private func days(_ month: PracticeMonth, chosen: Date?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 4) {
-                Text(month.start.formatted(.dateTime.month(.wide).year())).font(Theme.serif(20)).foregroundStyle(Theme.ink)
+                Text(month.start.formatted(.dateTime.month(.wide).year())).font(Theme.serif(.heading)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 0)
                 turn("chevron.left", "Earlier month", by: -1, from: month,
                      isOn: log.sessions.first.map { $0.start < month.start } ?? false)
@@ -54,7 +54,7 @@ struct PracticeView: View {
                 GridRow {
                     ForEach(0..<7, id: \.self) { index in
                         Text(calendar.veryShortStandaloneWeekdaySymbols[(index + calendar.firstWeekday - 1) % 7])
-                            .font(Theme.ui(13))
+                            .font(Theme.ui(.label))
                             .foregroundStyle(Theme.soft)
                             .frame(width: Self.cell, height: 24)
                     }
@@ -72,7 +72,7 @@ struct PracticeView: View {
                     }
                 }
             }
-            Text(summary(month)).font(Theme.ui(14)).foregroundStyle(Theme.soft)
+            Text(summary(month)).font(Theme.ui(.label)).foregroundStyle(Theme.soft)
         }
         .frame(width: Self.cell * 7)
     }
@@ -104,7 +104,7 @@ struct PracticeView: View {
     private func dayCell(_ day: Date, sessions: Int, isChosen: Bool) -> some View {
         Button { chosen = day } label: {
             Text("\(calendar.component(.day, from: day))")
-                .font(Theme.ui(14, weight: sessions > 0 ? .medium : .regular))
+                .font(Theme.ui(.body, weight: sessions > 0 ? .medium : .regular))
                 .monospacedDigit()
                 .foregroundStyle(isChosen ? Theme.bg : sessions > 0 ? Theme.ink : day > .now ? Theme.faded : Theme.soft)
                 .frame(width: 36, height: 36)
@@ -129,7 +129,7 @@ struct PracticeView: View {
         VStack(alignment: .leading, spacing: 8) {
             if let day, let sessions = month.sessions[day] {
                 Text(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                    .font(Theme.serif(20))
+                    .font(Theme.serif(.heading))
                     .foregroundStyle(Theme.ink)
                     .frame(minHeight: 30)
                 VStack(spacing: 0) {
@@ -140,7 +140,7 @@ struct PracticeView: View {
                 .padding(.horizontal, -12)
             } else if log.sessions.isEmpty {
                 Text("Finish a riyaz and its day is marked here, with how it went.")
-                    .font(Theme.ui(15))
+                    .font(Theme.ui(.body))
                     .foregroundStyle(Theme.soft)
                     .frame(minHeight: 30)
             }
@@ -166,16 +166,16 @@ private struct SessionRow: View {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(session.start.formatted(date: .omitted, time: .shortened))
-                        .font(Theme.ui(15, weight: .medium))
+                        .font(Theme.ui(.body, weight: .medium))
                         .foregroundStyle(Theme.ink)
                     Text([session.seconds.map(PracticeView.length), "\(session.bpm) BPM"].compactMap { $0 }.joined(separator: ", "))
-                        .font(Theme.ui(14))
+                        .font(Theme.ui(.label))
                         .foregroundStyle(Theme.soft)
                 }
                 Spacer(minLength: 0)
-                Text(session.score.map(Breakdown.grade) ?? "Not graded").font(Theme.ui(14)).foregroundStyle(Theme.soft)
+                Text(session.score.map(Breakdown.grade) ?? "Not graded").font(Theme.ui(.body)).foregroundStyle(Theme.soft)
                 if let score = session.score {
-                    Text("\(score)").font(Theme.serif(26)).foregroundStyle(Theme.ink).frame(minWidth: 38, alignment: .trailing)
+                    Text("\(score)").font(Theme.serif(.title)).foregroundStyle(Theme.ink).frame(minWidth: 38, alignment: .trailing)
                 }
             }
             .padding(.horizontal, 12)
@@ -225,14 +225,14 @@ private struct PracticeTrend: View {
         if sessions.count > 1 {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline, spacing: 20) {
-                    Text("Over time").font(Theme.serif(20)).foregroundStyle(Theme.ink)
+                    Text("Over time").font(Theme.serif(.heading)).foregroundStyle(Theme.ink)
                     ForEach(Measure.allCases, id: \.self) { choice in
                         WordButton(choice.rawValue, isOn: measure == choice, onColor: Theme.accent) { measure = choice }
                     }
                     Spacer(minLength: 0)
                     if let point = points.first(where: { $0.id == pointed }) {
                         Text("\(point.session.start.formatted(.dateTime.day().month(.abbreviated))): \(point.value)\(measure == .tempo ? " BPM" : "")")
-                            .font(Theme.ui(14))
+                            .font(Theme.ui(.body))
                             .foregroundStyle(Theme.ink)
                             .lineLimit(1)
                     }
@@ -240,7 +240,7 @@ private struct PracticeTrend: View {
                 if points.count > 1 {
                     chart(points)
                 } else {
-                    Text("This fills in once two sessions have been graded.").font(Theme.ui(14)).foregroundStyle(Theme.soft)
+                    Text("This fills in once two sessions have been graded.").font(Theme.ui(.body)).foregroundStyle(Theme.soft)
                 }
             }
         }
@@ -268,14 +268,14 @@ private struct PracticeTrend: View {
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 6)) { _ in
                 AxisValueLabel(format: dates)
-                    .font(Theme.ui(13))
+                    .font(Theme.ui(.label))
                     .foregroundStyle(Theme.soft)
             }
         }
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 1)).foregroundStyle(Theme.line)
-                AxisValueLabel().font(Theme.ui(13)).foregroundStyle(Theme.soft)
+                AxisValueLabel().font(Theme.ui(.label)).foregroundStyle(Theme.soft)
             }
         }
         .chartOverlay { chart in

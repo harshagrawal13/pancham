@@ -17,7 +17,7 @@ struct LoginView: View {
         VStack(spacing: 0) {
             PanchamLogo(height: 104)
             Text("Pancham")
-                .font(Theme.serif(40))
+                .font(Theme.serif(.display))
                 .foregroundStyle(Theme.ink)
                 .padding(.top, 18)
 
@@ -25,14 +25,14 @@ struct LoginView: View {
                 Text(step == .email
                      ? "Sign in with your email to keep your songs on every Mac you use."
                      : "Enter the 6-digit code sent to \(email.trimmingCharacters(in: .whitespacesAndNewlines)).")
-                    .font(Theme.ui(15))
+                    .font(Theme.ui(.body))
                     .foregroundStyle(Theme.soft)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
 
                 if step == .email {
                     TextField("Email", text: $email, prompt: Text(verbatim: "you@example.com"))
-                        .font(Theme.ui(17))
+                        .font(Theme.ui(.body))
                         .ruledField(isFocused: focusedField == .email)
                         .focused($focusedField, equals: .email)
                         .textContentType(.username)
@@ -41,7 +41,7 @@ struct LoginView: View {
                         .disabled(isEmpty(email))
                 } else {
                     TextField("123456", text: $code)
-                        .font(Theme.ui(24))
+                        .font(Theme.ui(.title))
                         .monospacedDigit()
                         .multilineTextAlignment(.center)
                         .ruledField(isFocused: focusedField == .code)
@@ -58,7 +58,7 @@ struct LoginView: View {
 
                 if let error {
                     Text(error)
-                        .font(Theme.ui(14))
+                        .font(Theme.ui(.body))
                         .foregroundStyle(Theme.accent)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)

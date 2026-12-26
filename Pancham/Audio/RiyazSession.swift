@@ -1,12 +1,17 @@
 import Foundation
 import Observation
 
-/// The practice that the sidebar, the stage and the sound bar share: which alankar is on, or the tanpura alone or
-/// with the tabla, or how it has gone, in one session or over time.
+/// What the Tanpura and Riyaz modes share with the sound bar: the tanpura alone, with the tabla or with a voice, or
+/// which alankar is on and how the sessions have gone.
 @MainActor @Observable
 final class RiyazSession {
     enum Page: String {
-        case alankar, tanpura, theka, practice, breakdown
+        case alankar, tanpura, theka, voice, practice, breakdown
+
+        /// The pages of the Tanpura mode. The others are riyaz.
+        var isTanpura: Bool { self == .theka || usesTuner }
+        /// Where the tanpura comes from the tuner and not from the player.
+        var usesTuner: Bool { self == .tanpura || self == .voice }
     }
 
     let playback: PlaybackEngine
@@ -19,7 +24,9 @@ final class RiyazSession {
     let log: PracticeLog
     /// The breakdown on the page: of the session that just ended, or of an earlier one.
     private(set) var breakdown: Breakdown?
-    /// Called when a session that was left for a song has been graded.
+    /// It came while something else was on, so the riyaz opens on it.
+    @ObservationIgnored private var isUnseen = false
+    /// Called when a session that was left for another mode has been graded.
     @ObservationIgnored var onLateBreakdown: (() -> Void)?
 
     /// One Sa for the whole practice.
@@ -37,12 +44,14 @@ final class RiyazSession {
     /// Teentaal for the tanpura and tabla alone. At the end it starts over.
     @ObservationIgnored private let theka = RiyazSession.taal.thekaAlone(cycles: 500, bpm: AlankarSession.bpm)
     /// What the beat and tanpura were set to before the theka turned both on.
-    @ObservationIgnored private var otherSounds: (beat: PlaybackEngine.Beat, tanpura: Bool)?
+    @ObservationIgnored private var otherSounds: (beat: PlaybackEngine.Beat, tanpura: Bool, volume: Float)?
+    /// Whether the tuner that is running also listens. Nil while it is off.
+    @ObservationIgnored private var tunerHears: Bool?
     @ObservationIgnored private var songTempo: Double?
     @ObservationIgnored private var songSa = 61
 
     private enum Keys {
-        static let page = "riyazPage", sa = "riyazSa", bpm = "riyazBPM", breakdown = "riyazBreakdown"
+        static let tanpura = "tanpuraPage", sa = "riyazSa", bpm = "riyazBPM", breakdown = "riyazBreakdown"
     }
 
     static let taal = TaalID.teentaal
@@ -52,7 +61,7 @@ final class RiyazSession {
         self.playback = playback
         self.tuner = tuner
         let defaults = UserDefaults.standard
-        page = defaults.string(forKey: Keys.page).flatMap(Page.init(rawValue:)) ?? .alankar
+        page = .alankar
         sa = defaults.object(forKey: Keys.sa) as? Int ?? 61
     }
 
@@ -101,7 +110,30 @@ final class RiyazSession {
 
     // MARK: - Coming and going
 
-    func open() {
+    /// The riyaz: the breakdown that came in the meantime, or else the alankars.
+    func openRiyaz() {
+        guard !isOpen || page.isTanpura else { return }
+        open()
+        tuner.droneOn = false
+        playback.stop()
+        show(isUnseen ? .breakdown : .alankar)
+        if page == .alankar { playback.cue(composition) }
+    }
+
+    /// The tanpura as it was last used, or in the way asked for. What was sounding goes on.
+    func openTanpura(_ next: Page? = nil) {
+        let next = next ?? UserDefaults.standard.string(forKey: Keys.tanpura).flatMap(Page.init(rawValue:)) ?? .tanpura
+        guard !isOpen || page != next else { return }
+        open()
+        let goesOn = page == .theka ? playback.isPlaying : page.usesTuner && tuner.droneOn
+        leaveSession()
+        tuner.droneOn = goesOn && next.usesTuner
+        UserDefaults.standard.set(next.rawValue, forKey: Keys.tanpura)
+        show(next)
+        if next == .theka { goesOn ? playTheka() : playback.cue(theka) }        // the bar shows its tempo
+    }
+
+    private func open() {
         guard !isOpen else { return }
         isOpen = true
         log.load()
@@ -112,29 +144,33 @@ final class RiyazSession {
         playback.loop(nil)
         let bpm = UserDefaults.standard.object(forKey: Keys.bpm) as? Double ?? Double(AlankarSession.bpm)
         playback.tempoOverride = bpm == Double(AlankarSession.bpm) ? nil : bpm
-        playback.cue(composition)
         tune()
+        page = .alankar
         tuner.droneOn = false
         playback.onFinish = { [weak self] in
             guard let self else { return }
             page == .theka ? playTheka() : finish()
         }
-        chooseSounds()
     }
 
-    /// Leaves for a song. A session with enough singing in it is graded all the same.
-    func close() {
-        guard isOpen else { return }
+    /// A session with enough singing in it is graded, however it is left.
+    private func leaveSession() {
         playback.stop()
         if hasSung {
             finish()
         } else {
             setAside()
         }
+    }
+
+    /// Leaves for the songs.
+    func close() {
+        guard isOpen else { return }
+        leaveSession()
+        tuner.droneOn = false
         isOpen = false
         chooseSounds()
         playback.onFinish = nil
-        tuner.end()
         playback.tempoOverride = songTempo
         playback.tonicMidi = songSa
     }
@@ -142,29 +178,6 @@ final class RiyazSession {
     func keepTempo() {
         guard isOpen else { return }
         UserDefaults.standard.set(playback.tempoOverride ?? Double(AlankarSession.bpm), forKey: Keys.bpm)
-    }
-
-    func showTanpura() {
-        guard !isGrading else { return }
-        playback.stop()
-        if hasSung {
-            finish()
-        } else {
-            setAside()
-            tuner.droneOn = false           // it waits for Play, like everything else
-            show(.tanpura)
-        }
-    }
-
-    func showTheka() {
-        guard !isGrading, page != .theka else { return }
-        playback.stop()
-        if hasSung {
-            finish()
-        } else {
-            setAside()
-            show(.theka)
-        }
     }
 
     func showPractice() {
@@ -185,7 +198,7 @@ final class RiyazSession {
 
     private func show(_ page: Page) {
         self.page = page
-        if page != .practice, page != .breakdown { UserDefaults.standard.set(page.rawValue, forKey: Keys.page) }
+        if page == .breakdown { isUnseen = false }
         chooseSounds()
     }
 
@@ -193,14 +206,24 @@ final class RiyazSession {
     private func chooseSounds() {
         if isOpen, page == .theka {
             guard otherSounds == nil else { return }
-            otherSounds = (playback.beat, playback.droneEnabled)
+            otherSounds = (playback.beat, playback.droneEnabled, playback.droneVolume)
             playback.beat = .tabla
             playback.droneEnabled = true
+            playback.droneVolume = tuner.droneVolume        // adding the tabla leaves the tanpura as it was
+            playback.firstString = tuner.topString
         } else if let sounds = otherSounds {
             otherSounds = nil
+            tuner.droneVolume = playback.droneVolume
             playback.beat = sounds.beat
             playback.droneEnabled = sounds.tanpura
+            playback.droneVolume = sounds.volume
+            playback.firstString = .pa
         }
+        let hears = isOpen && page.usesTuner ? page == .voice : nil
+        guard hears != tunerHears else { return }
+        if tunerHears != nil { tuner.end() }
+        tunerHears = hears
+        if let hears { tuner.begin(withVoice: hears) }
     }
 
     /// The sitar and tabla reach one octave of Sas, so they play the same note in the octave they have.
@@ -230,7 +253,7 @@ final class RiyazSession {
     }
 
     func togglePlay() {
-        if page == .tanpura {
+        if page.usesTuner {
             tuner.droneOn.toggle()
         } else if playback.isPlaying || playback.isPaused {
             playback.togglePause(composition: composition)
@@ -270,8 +293,13 @@ final class RiyazSession {
             let result = await listener.finish(playback, sa: sa)
             log.keep(PracticeSession(id: ungraded.id, start: ungraded.start, seconds: ungraded.seconds,
                                      bpm: result.score == nil ? ungraded.bpm : result.bpm, breakdown: result))
-            show(result)
-            if !isOpen { onLateBreakdown?() }
+            if isOpen, !page.isTanpura {
+                show(result)
+            } else {
+                breakdown = result
+                isUnseen = true
+                onLateBreakdown?()
+            }
         }
     }
 

@@ -59,7 +59,7 @@ struct NotationTable: View {
                     Text(taal.markers[i]).frame(height: 22)
                     Text("\(taal.beatNumbers[i])").monospacedDigit().frame(height: 22)
                 }
-                .font(Theme.ui(13, weight: isSam ? .medium : .regular))
+                .font(Theme.ui(.label, weight: isSam ? .medium : .regular))
                 .foregroundStyle(isSam ? Theme.accent : Theme.soft)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 4)
@@ -163,7 +163,7 @@ private struct TableRow: View {
                 if isSwaras {
                     TextField("\(number)", text: $line.label)
                         .textFieldStyle(.plain)
-                        .font(Theme.ui(14))
+                        .font(Theme.ui(.body))
                         .foregroundStyle(Theme.soft)
                         .multilineTextAlignment(.trailing)
                         .help("A name for this line, such as mukhda")
@@ -192,7 +192,7 @@ private struct LineNumber: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 if isLooped || isHovered { Image(systemName: "repeat").font(.system(size: 10, weight: .medium)) }
-                Text(text).font(Theme.ui(14, weight: isLooped ? .medium : .regular)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(text).font(Theme.ui(.body, weight: isLooped ? .medium : .regular)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(isLooped ? Theme.accent : isHovered ? Theme.ink : Theme.soft)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
@@ -252,7 +252,7 @@ private struct WordCell: View {
             WordField(cell: cell, row: row, index: index, composition: composition, writer: writer, onDone: onDone)
         } else {
             Text(cell.text)
-                .font(Theme.serif(for: cell.text, 15))
+                .font(Theme.serif(for: cell.text, .body))
                 .foregroundStyle(color)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -277,7 +277,7 @@ private struct WordField: View {
     var body: some View {
         TextField("", text: $cell.text)
             .textFieldStyle(.plain)
-            .font(Theme.serif(for: cell.text, 15))
+            .font(Theme.serif(for: cell.text, .body))
             .foregroundStyle(Theme.ink)
             .multilineTextAlignment(.center)
             .focused($isFocused)

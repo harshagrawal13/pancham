@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The tanpura alone, and a voice held against it: which swara it is, and how true it sits.
-struct TanpuraView: View {
+/// A voice held against the tanpura: which swara it is, and how true it sits.
+struct VoiceView: View {
     @Bindable var tuner: TunerEngine
 
     var body: some View {
@@ -17,12 +17,7 @@ struct TanpuraView: View {
                     TargetHold(tuner: tuner)
                 }
                 HStack(spacing: 32) {
-                    HStack(spacing: 16) {
-                        Text("First string").font(Theme.ui(14)).foregroundStyle(Theme.soft)
-                        ForEach(TanpuraTuning.FirstString.allCases) { string in
-                            WordButton(string.rawValue, isOn: tuner.topString == string) { tuner.topString = string }
-                        }
-                    }
+                    FirstStringChoice(tuner: tuner)
                     if tuner.isListening {
                         SolidButton(tuner.sessionActive ? "Finish" : "Score my singing") {
                             tuner.sessionActive ? tuner.endSession() : tuner.startSession()
@@ -37,21 +32,19 @@ struct TanpuraView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .onAppear { tuner.begin() }
-        .onDisappear { tuner.end() }
     }
 
     @ViewBuilder
     private var help: some View {
         if let error = tuner.audioError {
-            Text(error).font(Theme.ui(14)).foregroundStyle(Theme.accent)
+            Text(error).font(Theme.ui(.body)).foregroundStyle(Theme.accent)
         } else if tuner.micPermission == .denied {
             Text("The microphone is off for Pancham. Turn it on in System Settings, under Privacy & Security, to see your voice here.")
-                .font(Theme.ui(14))
+                .font(Theme.ui(.body))
                 .foregroundStyle(Theme.accent)
         } else {
             Text("Press play for the tanpura, then hold a note. Headphones keep the tanpura out of the microphone.")
-                .font(Theme.ui(14))
+                .font(Theme.ui(.body))
                 .foregroundStyle(Theme.soft)
         }
     }
@@ -68,7 +61,7 @@ private struct SungSwara: View {
                       color: swara == nil ? Theme.line : live.onTarget ? Theme.good : Theme.ink)
                 .frame(height: 176)
             Text(reading)
-                .font(Theme.ui(15))
+                .font(Theme.ui(.body))
                 .monospacedDigit()
                 .foregroundStyle(live.onTarget ? Theme.good : Theme.soft)
         }
@@ -176,11 +169,11 @@ private struct TargetHold: View {
             Text(held >= TunerEngine.targetHoldGoal
                  ? "Held \(Swara(semitone: target).roman) for \(Int(held)) seconds"
                  : "Hold \(Swara(semitone: target).roman) in tune for \(Int(TunerEngine.targetHoldGoal)) seconds: \(held.formatted(.number.precision(.fractionLength(1))))")
-                .font(Theme.ui(14))
+                .font(Theme.ui(.body))
                 .monospacedDigit()
                 .foregroundStyle(held >= TunerEngine.targetHoldGoal ? Theme.good : Theme.soft)
         } else {
-            Text("Choose a swara to hold it against the clock").font(Theme.ui(14)).foregroundStyle(Theme.soft)
+            Text("Choose a swara to hold it against the clock").font(Theme.ui(.body)).foregroundStyle(Theme.soft)
         }
     }
 }
@@ -191,10 +184,10 @@ private struct VoiceSummary: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline, spacing: 14) {
-                Text("\(summary.score)%").font(Theme.serif(34)).foregroundStyle(Theme.accent)
-                Text("in tune, over \(time(summary.voicedSeconds)) of singing").font(Theme.ui(15)).foregroundStyle(Theme.ink)
+                Text("\(summary.score)%").font(Theme.serif(.title)).foregroundStyle(Theme.accent)
+                Text("in tune, over \(time(summary.voicedSeconds)) of singing").font(Theme.ui(.body)).foregroundStyle(Theme.ink)
             }
-            Text(summary.feedback).font(Theme.ui(15)).foregroundStyle(Theme.ink)
+            Text(summary.feedback).font(Theme.ui(.body)).foregroundStyle(Theme.ink)
             Grid(alignment: .leading, horizontalSpacing: 28, verticalSpacing: 6) {
                 ForEach(summary.stats) { stat in
                     GridRow {
@@ -206,7 +199,7 @@ private struct VoiceSummary: View {
                     }
                 }
             }
-            .font(Theme.ui(14))
+            .font(Theme.ui(.body))
             .monospacedDigit()
         }
         .padding(.top, 12)

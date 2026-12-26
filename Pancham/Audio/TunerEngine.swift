@@ -150,6 +150,7 @@ final class TunerEngine {
     @ObservationIgnored private var graphBuilt = false
     @ObservationIgnored private var tapInstalled = false
     @ObservationIgnored private var isActive = false
+    @ObservationIgnored private var withVoice = false
     @ObservationIgnored private var isFadingOut = false
 
     @ObservationIgnored private var beginTask: Task<Void, Never>?
@@ -205,7 +206,9 @@ final class TunerEngine {
 
     // MARK: - Lifecycle
 
-    func begin() {
+    /// Without the voice, the microphone is neither asked for nor opened.
+    func begin(withVoice: Bool) {
+        self.withVoice = withVoice
         beginTask?.cancel()
         isActive = true
         audioError = nil
@@ -215,9 +218,12 @@ final class TunerEngine {
             await self.drone.preload()
             guard !Task.isCancelled, self.isActive else { return }
 
-            let granted = await self.ensureMicPermission()
-            guard !Task.isCancelled, self.isActive else { return }
-            self.micPermission = granted ? .granted : .denied
+            var granted = false
+            if withVoice {
+                granted = await self.ensureMicPermission()
+                guard !Task.isCancelled, self.isActive else { return }
+                self.micPermission = granted ? .granted : .denied
+            }
 
             self.setupGraph()
             if granted {
@@ -263,11 +269,12 @@ final class TunerEngine {
         if engine.isRunning {
             engine.stop()
         }
-        if micPermission == .granted {
+        let hears = withVoice && micPermission == .granted
+        if hears {
             installMicTap()
         }
         if ensureEngineRunning() {
-            isListening = (micPermission == .granted)
+            isListening = hears
             if droneOn {
                 startDrone()
             }

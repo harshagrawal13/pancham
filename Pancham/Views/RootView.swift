@@ -72,6 +72,10 @@ struct LibraryEditor: View {
         ws.selectedURL == nil || ws.loadError != nil || ws.isLoading ? nil : ws.composition
     }
 
+    private var mode: Mode {
+        !riyaz.isOpen ? .songs : riyaz.page.isTanpura ? .tanpura : .riyaz
+    }
+
     private var source: SoundSource {
         if riyaz.isOpen { return .riyaz(riyaz) }
         return song.map(SoundSource.song) ?? .nothing
@@ -79,8 +83,12 @@ struct LibraryEditor: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            ModeBar(mode: mode, onMode: go) {
+                AccountMenu(ws: ws, onRecentlyDeleted: { showRecentlyDeleted = true }, onSignOut: signOut)
+            }
             HStack(spacing: 0) {
-                sidebar
+                // The tanpura has nothing to choose from a list.
+                if mode != .tanpura { sidebar }
                 page
                     .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
                     .overlay(alignment: .bottom) { Notice(ws: ws) }
@@ -93,6 +101,7 @@ struct LibraryEditor: View {
             writer.onSwara = { [playback] in playback.audition($0) }
             riyaz.onLateBreakdown = { [ws] in ws.flash("Your riyaz is graded. Open Riyaz to see how it went.") }
             ws.start()
+            if let last = Mode.last { go(to: last) }
             consumePendingURLs()
         }
         .onDisappear {
@@ -107,6 +116,8 @@ struct LibraryEditor: View {
             ws.loadSelected()
         }
         .onChange(of: ObjectIdentifier(ws.composition)) { _, _ in compositionLoaded() }
+        .onChange(of: playback.tempoOverride) { riyaz.keepTempo() }
+        .onChange(of: mode) { _, mode in Mode.last = mode }
         .onChange(of: riyaz.isOpen) { _, isOpen in
             if !isOpen, let song { playback.cue(song) }         // the bar shows the song's own tempo again
         }
@@ -155,49 +166,64 @@ struct LibraryEditor: View {
         }
     }
 
+    @ViewBuilder
+    private var sidebarContent: some View {
+        if mode == .riyaz { AlankarList(session: riyaz) } else { songList }
+    }
+
     private var sidebar: some View {
+        sidebarContent
+            .frame(width: 284)
+            // The music has the room while it plays.
+            .opacity(playback.isPlaying && !overSidebar ? 0.45 : 1)
+            .animation(.easeInOut(duration: 0.4), value: playback.isPlaying && !overSidebar)
+            .background(Theme.side)
+            .onHover { overSidebar = $0 }
+    }
+
+    private var songList: some View {
         LibrarySidebar(
             ws: ws,
-            riyaz: riyaz.isOpen ? riyaz : nil,
             actions: SidebarActions(
-                onSelect: { url in
-                    riyaz.close()
-                    ws.selectedURL = url
-                },
-                onRiyaz: {
-                    writer.end()
-                    ws.flushEdits()
-                    riyaz.open()
-                },
+                onSelect: { ws.selectedURL = $0 },
                 onNewSong: { isGlobal, folder in sheetRequest = .newFile(isGlobal: isGlobal, folder: folder) },
                 onNewFolder: { sheetRequest = .newFolder(isGlobal: $0) },
                 onRename: { sheetRequest = .rename($0) },
-                onDelete: { ws.delete($0) },
-                onRecentlyDeleted: { showRecentlyDeleted = true },
-                onSignOut: {
-                    riyaz.close()
-                    playback.stop()
-                    ws.stop()
-                    Task { await session.signOut() }
-                }
+                onDelete: { ws.delete($0) }
             )
         )
-        .frame(width: 284)
-        // The music has the room while it plays.
-        .opacity(playback.isPlaying && !overSidebar ? 0.45 : 1)
-        .animation(.easeInOut(duration: 0.4), value: playback.isPlaying && !overSidebar)
-        .background(Theme.side)
-        .onHover { overSidebar = $0 }
+    }
+
+    private func signOut() {
+        riyaz.close()
+        playback.stop()
+        ws.stop()
+        Task { await session.signOut() }
+    }
+
+    private func go(to next: Mode) {
+        guard next != mode else { return }
+        if mode == .songs {
+            writer.end()
+            ws.flushEdits()
+        }
+        switch next {
+        case .tanpura: riyaz.openTanpura()
+        case .riyaz: riyaz.openRiyaz()
+        case .songs: riyaz.close()
+        }
     }
 
     @ViewBuilder
     private var page: some View {
-        if riyaz.isOpen {
+        if mode == .tanpura {
+            TanpuraStage(session: riyaz)
+        } else if mode == .riyaz {
             RiyazStage(session: riyaz)
         } else if ws.selectedURL == nil {
             VStack(spacing: 20) {
                 Text(ws.library.totalCount == 0 ? "Write your first song" : "Choose a song")
-                    .font(Theme.serif(32))
+                    .font(Theme.serif(.title))
                     .foregroundStyle(Theme.ink)
                 if ws.library.totalCount == 0 {
                     SolidButton("New song") { sheetRequest = .newFile(isGlobal: false, folder: nil) }
@@ -205,8 +231,8 @@ struct LibraryEditor: View {
             }
         } else if let error = ws.loadError {
             VStack(spacing: 14) {
-                Text("This song can't be read").font(Theme.serif(28)).foregroundStyle(Theme.ink)
-                Text(error).font(Theme.ui(14)).foregroundStyle(Theme.soft)
+                Text("This song can't be read").font(Theme.serif(.title)).foregroundStyle(Theme.ink)
+                Text(error).font(Theme.ui(.body)).foregroundStyle(Theme.soft)
                 HStack(spacing: 20) {
                     WordButton("History…", action: showHistory)
                     if let url = ws.selectedURL {
@@ -324,7 +350,7 @@ struct LibraryEditor: View {
         case .space:
             if !event.isARepeat { togglePlay() }
             return true
-        case .up where riyaz.isOpen, .down where riyaz.isOpen:
+        case .up where mode == .riyaz, .down where mode == .riyaz:
             let next = AlankarSession.passes[riyaz.pass].alankar + (event.specialKey == .downArrow ? 1 : -1)
             if Alankar.all.indices.contains(next) { riyaz.go(toAlankar: next) }
             return true
@@ -363,7 +389,7 @@ private struct Notice: View {
     var body: some View {
         if let notice = ws.notice {
             Text(notice)
-                .font(Theme.ui(14))
+                .font(Theme.ui(.body))
                 .foregroundStyle(Theme.bg)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
@@ -428,15 +454,15 @@ private struct NameSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(title)
-                .font(Theme.serif(22))
+                .font(Theme.serif(.heading))
                 .foregroundStyle(Theme.ink)
 
             if let subtitle {
-                Text(subtitle).font(Theme.ui(14)).foregroundStyle(Theme.soft)
+                Text(subtitle).font(Theme.ui(.body)).foregroundStyle(Theme.soft)
             }
 
             TextField("Name", text: $text)
-                .font(Theme.serif(for: text, 18))
+                .font(Theme.ui(.body))
                 .ruledField(isFocused: fieldFocused)
                 .focused($fieldFocused)
                 .onSubmit { submit() }

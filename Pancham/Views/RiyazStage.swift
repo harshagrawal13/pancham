@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The middle of the riyaz: the alankar being sung, the tanpura with a voice or the tabla, or how it has gone.
+/// The middle of the riyaz: the alankar being sung, or how it has gone.
 struct RiyazStage: View {
     let session: RiyazSession
 
@@ -8,7 +8,7 @@ struct RiyazStage: View {
         Group {
             if session.isGrading {
                 Text("Going over what you sang…")
-                    .font(Theme.serif(24))
+                    .font(Theme.serif(.title))
                     .foregroundStyle(Theme.soft)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if session.page == .breakdown, let breakdown = session.breakdown {
@@ -16,16 +16,11 @@ struct RiyazStage: View {
                               onBack: session.showPractice) { session.playback.tempoOverride = Double($0) }
             } else if session.page == .practice {
                 PracticeView(log: session.log, onOpen: session.show)
-            } else if session.page == .tanpura {
-                TanpuraView(tuner: session.tuner)
-            } else if session.page == .theka {
-                ThekaView(taal: RiyazSession.taal, matra: session.playback.current?.cell)
             } else {
                 AlankarStage(session: session)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onChange(of: session.playback.tempoOverride) { session.keepTempo() }
     }
 }
 
@@ -40,7 +35,9 @@ private struct AlankarStage: View {
         let marks = session.listener.marks
 
         VStack(spacing: 0) {
-            parts(pass)
+            PastSessions(log: session.log, onOpen: session.show, onAll: session.showPractice)
+                .opacity(session.playback.isPlaying ? 0.45 : 1)
+                .animation(.easeInOut(duration: 0.4), value: session.playback.isPlaying)
             Group {
                 if let countdown {
                     WaitView(count: 3, filled: 3 - countdown, text: "Get ready", next: pass)
@@ -60,35 +57,17 @@ private struct AlankarStage: View {
         .padding(EdgeInsets(top: 28, leading: 48, bottom: 20, trailing: 48))
     }
 
-    private func parts(_ pass: AlankarPass) -> some View {
-        HStack(spacing: 44) {
-            ForEach(AlankarPass.Voice.allCases, id: \.self) { voice in
-                HStack(spacing: 18) {
-                    Text(voice.rawValue.capitalized)
-                        .font(Theme.serif(20))
-                        .foregroundStyle(pass.voice == voice ? Theme.ink : Theme.soft)
-                    ForEach(AlankarPass.Direction.allCases, id: \.self) { direction in
-                        WordButton(direction.rawValue.capitalized, isOn: pass.voice == voice && pass.direction == direction, onColor: Theme.accent) {
-                            session.go(to: AlankarSession.passes[AlankarSession.firstPass(of: pass.alankar, voice, direction)].start)
-                        }
-                        .accessibilityLabel("\(voice.rawValue.capitalized), \(direction.rawValue)")
-                    }
-                }
-            }
-        }
-    }
-
     private func opening(_ pass: AlankarPass) -> some View {
         let last = AlankarSession.passes.last.map { $0.start + $0.beats } ?? 0
         let bpm = session.playback.effectiveBPM
         return VStack(spacing: 24) {
             Text(Alankar.all[pass.alankar].name)
-                .font(Theme.serif(42))
+                .font(Theme.serif(.display))
                 .foregroundStyle(Theme.ink)
             Text(pass.alankar == 0
                  ? "Press play once and sing along: twelve alankars, each in swar and then aakar. About \(Int((Double(last) / bpm).rounded())) minutes at \(Int(bpm))."
                  : "Press play to carry on from alankar \(pass.alankar + 1).")
-                .font(Theme.ui(15))
+                .font(Theme.ui(.body))
                 .foregroundStyle(Theme.soft)
                 .frame(maxWidth: 440)
         }
@@ -293,7 +272,7 @@ private struct WaitView: View {
                 }
             }
             HStack(spacing: 18) {
-                Text(text).font(Theme.serif(20)).foregroundStyle(Theme.soft)
+                Text(text).font(Theme.serif(.heading)).foregroundStyle(Theme.soft)
                 if let notes = next?.phrases.first?.prefix(8) {
                     ForEach(Array(notes.enumerated()), id: \.offset) { _, note in
                         if note != "-", let token = SwaraParser.parseToken(Substring(note)) { SwaraView(token: token, fontSize: 30) }
@@ -317,7 +296,7 @@ private struct HearingLine: View {
             Text(marks.isDeaf ? "I can't hear you clearly. Come closer to the Mac, or turn the sitar down."
                  : marks.isHearing ? "Hearing you. Green is in tune, an arrow shows which way to go."
                  : "Listening. The colours start after a few seconds.")
-                .font(Theme.ui(13))
+                .font(Theme.ui(.label))
                 .foregroundStyle(Theme.soft)
         }
         .frame(height: 32)
