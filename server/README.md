@@ -52,6 +52,13 @@ kamaji (gitignored; see `.env.example`).
 
 ## Running a copy on this Mac
 
+Pancham Dev has its own server, which `scripts/dev` builds and starts with the app (see the main README).
+It keeps its database in `~/Library/Application Support/Pancham Dev/server`, applies this checkout's migrations
+each time it starts, and takes the code `123456` for `me@pancham.test`, `friend@pancham.test` and
+`admin@pancham.test` (who may change the shared library). It listens on this Mac only.
+
+For a throwaway server instead, as the tests use:
+
 ```
 brew install postgresql@18 postgrest dbmate
 python3 server/dev_stack.py --admin you@example.com --allow friend@example.com
@@ -62,7 +69,7 @@ is emailed: the code is written to a file it names). To point a build of the app
 your real data:
 
 ```
-open Pancham.app --env PANCHAM_AUTH_URL=http://127.0.0.1:P --env PANCHAM_REST_URL=http://127.0.0.1:Q \
+open "$HOME/Applications/Pancham Dev.app" --env PANCHAM_AUTH_URL=http://127.0.0.1:P --env PANCHAM_REST_URL=http://127.0.0.1:Q \
                  --env PANCHAM_DATA_DIR=/tmp/pancham-dev
 ```
 

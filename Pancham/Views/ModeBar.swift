@@ -36,7 +36,7 @@ struct ModeBar<Menu: View>: View {
         ZStack {
             HStack(spacing: 10) {
                 PanchamLogo(height: 26)
-                Text("Pancham").font(Theme.serif(.heading)).foregroundStyle(Theme.ink)
+                Text(Edition.name).font(Theme.serif(.heading)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 0)
                 menu
             }

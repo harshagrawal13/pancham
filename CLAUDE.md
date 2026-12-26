@@ -15,6 +15,20 @@ xcodebuild -project Pancham.xcodeproj -scheme Pancham -destination 'platform=mac
 
 `xcodegen` is required to regenerate the project from `project.yml`. Install it with `brew install xcodegen`. `Pancham.xcodeproj` is checked in, so a fresh clone can be opened in Xcode without running xcodegen first.
 
+That is a Debug build, which is **Pancham Dev**, not the app Harsh uses. `Edition` (`Sync/ServerConfig.swift`) and the target's `configs` in `project.yml` hold every difference:
+
+| | Pancham (Release) | Pancham Dev (Debug) |
+|---|---|---|
+| Bundle ID | `com.harshagrawal.pancham` | `com.harshagrawal.pancham.dev` |
+| Data | `~/Library/Application Support/Pancham` | `~/Library/Application Support/Pancham Dev` |
+| Server | kamaji | `server/dev_server.py` on this Mac, ports 18005 and 13004 |
+| Access token | from `Config/Local.xcconfig` | none |
+| `.pancham` files in the Finder | opens them | leaves them alone |
+
+- Try a change with `scripts/dev` (build, start its server, open). It signs in as `me@pancham.test` with the code `123456` and keeps its songs; `scripts/dev reset` goes back to the samples, which is needed after a branch whose migrations this one doesn't have. Only open it on Harsh's Mac when asked.
+- The app for everyday use is always `-configuration Release`. A Debug build must never be renamed or installed as Pancham.
+- Nothing of kamaji may get into a Debug build. `scripts/check_editions` checks that on every pull request.
+
 ## Architecture
 
 Single target `Pancham`, built from source under `Pancham/`:
@@ -37,11 +51,11 @@ Single target `Pancham`, built from source under `Pancham/`:
 
 ## Accounts, sync and history
 
-`RootView` shows `LoginView` until `AuthSession.account` is set (a stored session counts, offline too), then `LibraryEditor`. Each account has a cache folder, `~/Library/Application Support/Pancham/accounts/<id>/` (override the base with `PANCHAM_DATA_DIR`): `library/` (private notations as `folder/name.pancham`), `global/` (shared ones; read-only unless the account is an admin), `sync.json`. The editor only ever reads and writes those files, so it is as fast as before and works offline.
+`RootView` shows `LoginView` until `AuthSession.account` is set (a stored session counts, offline too), then `LibraryEditor`. Each account has a cache folder, `~/Library/Application Support/Pancham/accounts/<id>/` (`Pancham Dev` in a debug build; override the base with `PANCHAM_DATA_DIR`): `library/` (private notations as `folder/name.pancham`), `global/` (shared ones; read-only unless the account is an admin), `sync.json`. The editor only ever reads and writes those files, so it is as fast as before and works offline.
 
 `SyncEngine` runs every 30 s and shortly after any save: it pushes files whose bytes/name/folder differ from what was last synced (each push is a new revision on the server) and pulls the server's change feed. A rename, move or delete must go through `Library` (it reports `LibraryEvent`s) so the notation keeps its identity and history; a file merely missing from the cache is fetched again, never treated as a delete. If both sides changed one notation, the local version is kept as a "(conflicted copy …)" notation. The server keeps every revision and never deletes: History and Recently deleted in the app read it back.
 
-Point the app at a server with `PANCHAM_AUTH_URL` / `PANCHAM_REST_URL` (environment variables only; give a development run its own `PANCHAM_DATA_DIR` too); the Cloudflare Access service token comes from `Config/Local.xcconfig` (gitignored). `server/dev_stack.py` runs a throwaway backend for development. The server, the schema and the kamaji deployment are documented in `server/README.md`.
+Point the app at another server with `PANCHAM_AUTH_URL` / `PANCHAM_REST_URL` (environment variables only; give such a run its own `PANCHAM_DATA_DIR` too); the Cloudflare Access service token comes from `Config/Local.xcconfig` (gitignored). `server/dev_server.py` is Pancham Dev's own backend; `server/dev_stack.py` is the throwaway one for tests. The server, the schema and the kamaji deployment are documented in `server/README.md`.
 
 ## Tests
 
