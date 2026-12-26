@@ -10,6 +10,11 @@ enum SoundSource {
         if case .riyaz(let session) = self { return session.page == .tanpura }
         return false
     }
+
+    @MainActor var isTheka: Bool {
+        if case .riyaz(let session) = self { return session.page == .theka }
+        return false
+    }
 }
 
 /// The one bar that everything sounds through: play, what is on, its tempo and Sa, and the volume of each sound.
@@ -56,8 +61,13 @@ struct SoundBar: View {
                 if source.isTanpura, case .riyaz(let session) = source {
                     TanpuraLevel(tuner: session.tuner)
                 } else {
-                    Level(name: "Sitar", isOn: $playback.sitarEnabled, volume: $playback.sitarVolume)
-                    BeatLevel(playback: playback)
+                    if source.isTheka {
+                        Level(name: "Tabla", isOn: Binding { playback.beat == .tabla } set: { playback.beat = $0 ? .tabla : .off },
+                              volume: $playback.tablaVolume)
+                    } else {
+                        Level(name: "Sitar", isOn: $playback.sitarEnabled, volume: $playback.sitarVolume)
+                        BeatLevel(playback: playback)
+                    }
                     Level(name: "Tanpura", isOn: $playback.droneEnabled, volume: $playback.droneVolume)
                 }
             }
@@ -102,7 +112,7 @@ private struct PlayRing: View {
     private var taal: TaalID? {
         switch source {
         case .song(let composition): composition.taal
-        case .riyaz(let session): session.page == .tanpura ? nil : .teentaal
+        case .riyaz(let session): session.page == .tanpura ? nil : RiyazSession.taal
         case .nothing: nil
         }
     }
@@ -169,6 +179,7 @@ private struct NowText: View {
         case .riyaz(let session):
             switch session.page {
             case .tanpura: "Tanpura"
+            case .theka: RiyazSession.taal.name
             case .practice, .breakdown: "Riyaz"
             case .alankar: "Alankar \(AlankarSession.passes[session.pass].alankar + 1)"
             }
@@ -185,6 +196,7 @@ private struct NowText: View {
             if let trouble = session.trouble { return trouble }
             switch session.page {
             case .tanpura: return "First string \(session.tuner.topString.rawValue)"
+            case .theka: return "Tanpura and tabla"
             case .practice, .breakdown: return "Play starts a new session"
             case .alankar:
                 let pass = AlankarSession.passes[session.pass]

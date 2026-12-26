@@ -19,6 +19,19 @@ enum TablaBol: Equatable, Sendable {
     /// A matra the hands leave empty, so the last bol rings on.
     case rest
 
+    /// As it is said.
+    var name: String {
+        switch self {
+        case .dha:  "Dha"
+        case .dhin: "Dhin"
+        case .tin:  "Tin"
+        case .na:   "Na"
+        case .ge:   "Ge"
+        case .ke:   "Ke"
+        case .rest: ""
+        }
+    }
+
     /// The strokes that sound this bol, stressed on sam and lighter off the vibhag's first beat. `beat` counts
     /// matras from the start of the piece: it rotates the recorded takes and varies the touch slightly, so that
     /// neighbouring strokes never sound identical.
@@ -55,6 +68,12 @@ extension TaalID {
         case .deepchandi:     return Self.deepchandiTheka
         case .kaharwa:        return Self.kaharwaTheka
         }
+    }
+
+    /// The theka with no melody over it, as a notation of empty lines.
+    func thekaAlone(cycles: Int, bpm: Int) -> Composition {
+        let lines = (0..<cycles).map { _ in Line(cells: Array(repeating: "", count: matras)) }
+        return Composition(title: name, taal: self, bpm: "\(bpm)", sections: [CompositionSection(name: "", lines: lines)])
     }
 
     private static let teentaalTheka: [TablaBol] = [

@@ -57,4 +57,17 @@ final class TablaThekaTests: XCTestCase {
         XCTAssertNotEqual(TablaBol.dhin.strokes(marker: "", beat: 1).map(\.key),
                           TablaBol.dhin.strokes(marker: "", beat: 2).map(\.key))
     }
+
+    func testTeentaalReadsAsItIsSaid() {
+        XCTAssertEqual(TaalID.teentaal.theka.map(\.name).joined(separator: " "),
+                       "Dha Dhin Dhin Dha Dha Dhin Dhin Dha Dha Tin Tin Na Na Dhin Dhin Dha")
+    }
+
+    func testTheThekaAloneFillsEveryCycleWithoutANote() {
+        let alone = TaalID.teentaal.thekaAlone(cycles: 3, bpm: 80)
+        XCTAssertEqual(alone.performanceUnits().map(\.stepIndex), [0, 1, 2])
+        for line in alone.sections.flatMap(\.lines) {
+            XCTAssertEqual(line.cells.map(\.text), Array(repeating: "", count: 16))
+        }
+    }
 }

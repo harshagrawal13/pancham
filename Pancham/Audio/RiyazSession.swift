@@ -1,12 +1,12 @@
 import Foundation
 import Observation
 
-/// The practice that the sidebar, the stage and the sound bar share: which alankar is on, or the tanpura alone, or
-/// how it has gone, in one session or over time.
+/// The practice that the sidebar, the stage and the sound bar share: which alankar is on, or the tanpura alone or
+/// with the tabla, or how it has gone, in one session or over time.
 @MainActor @Observable
 final class RiyazSession {
-    enum Page: Equatable {
-        case alankar, tanpura, practice, breakdown
+    enum Page: String {
+        case alankar, tanpura, theka, practice, breakdown
     }
 
     let playback: PlaybackEngine
@@ -34,21 +34,25 @@ final class RiyazSession {
     private var chosen = 0
     @ObservationIgnored private var began = Date.now
     @ObservationIgnored private let composition = AlankarSession.composition()
+    /// Teentaal for the tanpura and tabla alone. At the end it starts over.
+    @ObservationIgnored private let theka = RiyazSession.taal.thekaAlone(cycles: 500, bpm: AlankarSession.bpm)
+    /// What the beat and tanpura were set to before the theka turned both on.
+    @ObservationIgnored private var otherSounds: (beat: PlaybackEngine.Beat, tanpura: Bool)?
     @ObservationIgnored private var songTempo: Double?
     @ObservationIgnored private var songSa = 61
 
     private enum Keys {
-        static let onTanpura = "riyazOnTanpura", sa = "riyazSa", bpm = "riyazBPM", breakdown = "riyazBreakdown"
+        static let page = "riyazPage", sa = "riyazSa", bpm = "riyazBPM", breakdown = "riyazBreakdown"
     }
 
-    private static let matras = TaalID.teentaal.matras
+    static let taal = TaalID.teentaal
 
     init(playback: PlaybackEngine, tuner: TunerEngine, log: PracticeLog) {
         self.log = log
         self.playback = playback
         self.tuner = tuner
         let defaults = UserDefaults.standard
-        page = defaults.bool(forKey: Keys.onTanpura) ? .tanpura : .alankar
+        page = defaults.string(forKey: Keys.page).flatMap(Page.init(rawValue:)) ?? .alankar
         sa = defaults.object(forKey: Keys.sa) as? Int ?? 61
     }
 
@@ -68,10 +72,10 @@ final class RiyazSession {
 
     // MARK: - What is on
 
-    /// The matra being played, counted from the start of the session. Nil before anything is.
+    /// The matra of the alankars being played, counted from the start of the session. Nil before anything is.
     var matra: Int? {
-        guard let row = playback.currentStep, let cell = playback.current?.cell else { return nil }
-        return row * Self.matras + cell
+        guard page != .theka, let row = playback.currentStep, let cell = playback.current?.cell else { return nil }
+        return row * Self.taal.matras + cell
     }
 
     /// The place in `AlankarSession.passes`.
@@ -111,7 +115,11 @@ final class RiyazSession {
         playback.cue(composition)
         tune()
         tuner.droneOn = false
-        playback.onFinish = { [weak self] in self?.finish() }
+        playback.onFinish = { [weak self] in
+            guard let self else { return }
+            page == .theka ? playTheka() : finish()
+        }
+        chooseSounds()
     }
 
     /// Leaves for a song. A session with enough singing in it is graded all the same.
@@ -124,6 +132,7 @@ final class RiyazSession {
             setAside()
         }
         isOpen = false
+        chooseSounds()
         playback.onFinish = nil
         tuner.end()
         playback.tempoOverride = songTempo
@@ -147,6 +156,17 @@ final class RiyazSession {
         }
     }
 
+    func showTheka() {
+        guard !isGrading, page != .theka else { return }
+        playback.stop()
+        if hasSung {
+            finish()
+        } else {
+            setAside()
+            show(.theka)
+        }
+    }
+
     func showPractice() {
         guard !isGrading else { return }
         playback.stop()
@@ -165,7 +185,22 @@ final class RiyazSession {
 
     private func show(_ page: Page) {
         self.page = page
-        if page == .alankar || page == .tanpura { UserDefaults.standard.set(page == .tanpura, forKey: Keys.onTanpura) }
+        if page != .practice, page != .breakdown { UserDefaults.standard.set(page.rawValue, forKey: Keys.page) }
+        chooseSounds()
+    }
+
+    /// The theka is for the tabla and the tanpura, whatever the songs and alankars are played with.
+    private func chooseSounds() {
+        if isOpen, page == .theka {
+            guard otherSounds == nil else { return }
+            otherSounds = (playback.beat, playback.droneEnabled)
+            playback.beat = .tabla
+            playback.droneEnabled = true
+        } else if let sounds = otherSounds {
+            otherSounds = nil
+            playback.beat = sounds.beat
+            playback.droneEnabled = sounds.tanpura
+        }
     }
 
     /// The sitar and tabla reach one octave of Sas, so they play the same note in the octave they have.
@@ -182,12 +217,11 @@ final class RiyazSession {
         guard !isGrading else { return }
         let playing = playback.isPlaying && playback.countdown == nil && page == .alankar
         chosen = matra
+        if !playing { playback.stop() }
         show(.alankar)
         if playing {
-            let (row, cell) = matra.quotientAndRemainder(dividingBy: Self.matras)
+            let (row, cell) = matra.quotientAndRemainder(dividingBy: Self.taal.matras)
             playback.seek(composition, stepIndex: row, cell: cell)
-        } else {
-            playback.stop()
         }
     }
 
@@ -200,9 +234,15 @@ final class RiyazSession {
             tuner.droneOn.toggle()
         } else if playback.isPlaying || playback.isPaused {
             playback.togglePause(composition: composition)
+        } else if page == .theka {
+            playTheka()
         } else {
             start()
         }
+    }
+
+    private func playTheka() {
+        playback.play(theka, withCountdown: false)
     }
 
     private func start() {

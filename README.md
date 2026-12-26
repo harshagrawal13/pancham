@@ -8,7 +8,7 @@ A native macOS app for writing Hindustani classical music notations in the Bhatk
 - Each song is a ruled table: the taal and its matras along the top, swaras over their words, dark lines between vibhags. Teentaal, Deepchandi and Keherwa.
 - Click a matra to write there. Letters write swaras, Space goes to the next matra, Tab to the words, Return to the next line, Esc finishes. You hear each swara as you type it.
 - Space plays the song on the same page, with sitar, tabla and tanpura. Click a matra to play from there, or a line's number to stay on that line.
-- Riyaz (⇧⌘T) runs twelve alankars, each in swar and then aakar, in Teentaal. The notes rise and fall on the page as they sound. Tanpura and voice shows which swara you are holding and how true it sits.
+- Riyaz (⇧⌘T) runs twelve alankars, each in swar and then aakar, in Teentaal. The notes rise and fall on the page as they sound. Tanpura and voice shows which swara you are holding and how true it sits. Tanpura and teentaal plays only those two, with the bols on the page.
 - Every riyaz session is graded: when it ends, or you press Finish, you get a breakdown of your arrivals (going straight to a swar, not sliding or searching), holding and consistency, the moves to clean up and what to practise next. A session opens at the last one's tempo, and a good grade offers a slightly faster one. Your singing is never saved.
 - Your practice, under the alankars, is a calendar of the days you did riyaz. Choose a day to open its sessions, or see how your grade, arrivals, holding, consistency and tempo have moved over time. Each account has its own. It is kept on this Mac and doesn't sync yet.
 
