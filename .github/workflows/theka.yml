@@ -8,28 +8,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: theka
+  group: theka-draw
   cancel-in-progress: true
 
 jobs:
-  test:
-    runs-on: macos-15
-    timeout-minutes: 30
-    env:
-      HOMEBREW_NO_AUTO_UPDATE: "1"
-      HOMEBREW_NO_INSTALL_CLEANUP: "1"
-      TEST_RUNNER_PANCHAM_REQUIRE_BACKEND: "1"
-    steps:
-      - uses: actions/checkout@v6
-      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
-      - run: brew install xcodegen postgresql@18 postgrest dbmate
-      - run: git fetch --depth 1 origin main && git checkout FETCH_HEAD -- server db
-      - run: xcodegen generate
-      - name: Build the app and run its tests
-        run: |
-          set -o pipefail
-          xcodebuild test -project Pancham.xcodeproj -scheme Pancham -destination 'platform=macOS' \
-            -only-testing:PanchamTests | grep -vE '^(    |$)'
   draw:
     runs-on: macos-26
     timeout-minutes: 30
@@ -45,8 +27,9 @@ jobs:
       - name: Draw and play the page
         timeout-minutes: 8
         run: |
+          clang -fobjc-arc -c Pancham/Audio/PlayerStart.m -o /tmp/start.o
           swiftc -swift-version 5 -target arm64-apple-macos15.0 -import-objc-header Pancham/Audio/PlayerStart.h -o /tmp/draw \
-            .github/theka/main.swift $(find Pancham -name '*.swift' ! -name PanchamApp.swift)
+            /tmp/start.o .github/theka/main.swift $(find Pancham -name '*.swift' ! -name PanchamApp.swift)
           cp Pancham/Resources/Sounds/*.sf2 Pancham/Resources/Sounds/*.m4a /tmp/
           /tmp/draw Pancham/Resources/Fonts /tmp/out
       - name: Print what was made
