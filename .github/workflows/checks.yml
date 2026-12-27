@@ -44,9 +44,18 @@ jobs:
         run: |
           echo 'PANCHAM_ACCESS_CLIENT_ID = check-id' > Config/Local.xcconfig
           echo 'PANCHAM_ACCESS_CLIENT_SECRET = check-secret' >> Config/Local.xcconfig
-          xcodebuild -project Pancham.xcodeproj -scheme Pancham -configuration Release \
-            -destination 'platform=macOS' -derivedDataPath build/release -quiet build
+          scripts/release build 1.2.3
           scripts/dev build
           scripts/check_editions build/release/Build/Products/Release/Pancham.app "$HOME/Applications/Pancham Dev.app"
+      - name: Install a kept version over another one
+        run: |
+          export PANCHAM_RELEASES="$RUNNER_TEMP/kept versions" PANCHAM_APP="$RUNNER_TEMP/installed/Pancham.app"
+          mkdir -p "$PANCHAM_RELEASES" "$PANCHAM_APP/Contents"
+          touch "$PANCHAM_APP/Contents/old"
+          ditto -c -k --keepParent build/release/Build/Products/Release/Pancham.app "$PANCHAM_RELEASES/Pancham-1.2.3.zip"
+          [ "$(scripts/release list)" = 1.2.3 ]
+          scripts/release install 1.2.3 | grep "Installed Pancham 1.2.3 "
+          [ ! -e "$PANCHAM_APP/Contents/old" ]
+          [ "$(ls -A "$RUNNER_TEMP/installed")" = Pancham.app ]
       - name: Pancham Dev opens and fetches its songs from its own server
         run: scripts/check_dev_opens

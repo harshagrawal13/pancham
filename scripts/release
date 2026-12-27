@@ -1,0 +1,99 @@
+#!/bin/bash
+# Versions of the everyday Pancham. A version is a git tag (v1.1) on main and the app built from it, kept in
+# ~/Applications/Pancham Releases. Run it on Harsh's Mac, and only when Harsh asks for a release.
+#
+#   scripts/release 1.1            build main as version 1.1, check it, keep it and tag it
+#   scripts/release install 1.1    put a kept version in place of the installed one (an older one too)
+#   scripts/release list           the versions kept on this Mac
+#   scripts/release build 1.1      only build this checkout, into build/release
+#
+# The app holds the Cloudflare Access token, so a kept version must never be uploaded anywhere public.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+
+releases="${PANCHAM_RELEASES:-$HOME/Applications/Pancham Releases}"
+built="$root/build/release/Build/Products/Release/Pancham.app"
+
+fail() { echo "$*" >&2; exit 1; }
+
+need_version() {
+  [[ "${1:-}" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || fail "Give a version, such as 1.1"
+}
+
+info() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist"; }
+
+build() {  # the folder to build, version
+  local number
+  number=$(git -C "$1" rev-list --count HEAD)
+  [ -f "$1/Config/Local.xcconfig" ] || fail "Config/Local.xcconfig is missing, so the app couldn't reach the server."
+  rm -rf "$built"
+  xcodebuild -project "$1/Pancham.xcodeproj" -scheme Pancham -configuration Release \
+    -destination 'generic/platform=macOS' -derivedDataPath "$root/build/release" -quiet \
+    MARKETING_VERSION="$2" CURRENT_PROJECT_VERSION="$number" build
+
+  codesign --verify --deep --strict "$built"
+  lipo "$built/Contents/MacOS/Pancham" -verify_arch arm64 x86_64 || fail "It doesn't run on both kinds of Mac."
+  [ "$(info "$built" CFBundleShortVersionString)" = "$2" ] || fail "The app doesn't carry version $2."
+  [ "$(info "$built" CFBundleVersion)" = "$number" ] || fail "The app doesn't carry build number $number."
+  [ -n "$(info "$built" PanchamAccessClientID)" ] || fail "The app has no access token."
+  [ -n "$(info "$built" PanchamAccessClientSecret)" ] || fail "The app has no access token."
+  echo "Built Pancham $2 ($number)"
+}
+
+release() {
+  local version=$1 last commit checks source
+  git fetch --quiet --tags origin main
+  commit=$(git rev-parse origin/main)
+  last=$(git tag --list 'v[0-9]*' | sed 's/^v//' | sort -V | tail -1)
+  if [ -n "$last" ]; then
+    [ "$last" != "$version" ] && [ "$(printf '%s\n' "$last" "$version" | sort -V | tail -1)" = "$version" ] \
+      || fail "The last version is $last. The next one must be higher."
+  fi
+  checks=$(gh api "repos/{owner}/{repo}/commits/$commit/check-runs" \
+    --jq '[.check_runs[] | select(.name == "Build and test")][0].conclusion // "unfinished"')
+  [ "$checks" = success ] || fail "The checks of main (${commit:0:7}) are not green: $checks. See the Actions page on GitHub."
+
+  # Build main in a folder of its own, so that work in this checkout can't get into a release.
+  source="$root/build/release-source"
+  git worktree remove --force "$source" 2>/dev/null || true
+  git worktree add --quiet --detach "$source" "$commit"
+  trap 'git -C "$root" worktree remove --force "$root/build/release-source"' EXIT
+  cp Config/Local.xcconfig "$source/Config/"
+  build "$source" "$version"
+
+  mkdir -p "$releases"
+  ditto -c -k --keepParent "$built" "$releases/Pancham-$version.zip"
+  git tag -a "v$version" "$commit" -m "Pancham $version" \
+    -m "$(git log --first-parent --merges --format='- %b' ${last:+"v$last.."}"$commit" | grep -E '^- .' || echo '- Nothing merged since the last version')"
+  if ! git push --quiet origin "v$version"; then
+    git tag -d "v$version" >/dev/null
+    fail "Couldn't push the tag, so this isn't a release. Run it again."
+  fi
+  echo "Kept and tagged. Install it with: scripts/release install $version"
+}
+
+install() {
+  local version=$1 zip="$releases/Pancham-$1.zip" app new
+  [ -f "$zip" ] || fail "There is no $zip"
+  if pgrep -x Pancham >/dev/null; then fail "Pancham is open. Quit it first."; fi
+  app="${PANCHAM_APP:-/Applications/Pancham.app}"
+  if [ -z "${PANCHAM_APP:-}" ] && [ ! -d "$app" ] && [ -d "$HOME/Applications/Pancham.app" ]; then
+    app="$HOME/Applications/Pancham.app"
+  fi
+  new=$(mktemp -d "$(dirname "$app")/.pancham-XXXXXX")
+  ditto -x -k "$zip" "$new"
+  codesign --verify --deep --strict "$new/Pancham.app"
+  if [ -d "$app" ]; then mv "$app" "$new/previous.app"; fi
+  mv "$new/Pancham.app" "$app"
+  rm -rf "$new"
+  echo "Installed Pancham $(info "$app" CFBundleShortVersionString) ($(info "$app" CFBundleVersion)) as $app"
+}
+
+case "${1:-}" in
+  install) need_version "${2:-}"; install "$2" ;;
+  build)   need_version "${2:-}"; build "$root" "$2" ;;
+  list)    ls "$releases" 2>/dev/null | sed -n 's/^Pancham-\(.*\)\.zip$/\1/p' | sort -V ;;
+  [0-9]*)  need_version "$1"; release "$1" ;;
+  *)       sed -n '2,10p' "$0"; exit 2 ;;
+esac

@@ -26,6 +26,7 @@ That is a Debug build, which is **Pancham Dev**, not the app Harsh uses. `Editio
 | `.pancham` files in the Finder | opens them | leaves them alone |
 
 - Try a change with `scripts/dev` (build, start its server, open). It signs in as `me@pancham.test` with the code `123456` and keeps its songs; `scripts/dev reset` goes back to the samples, which is needed after a branch whose migrations this one doesn't have. Only open it on Harsh's Mac when asked.
+- Versions come from `scripts/release` (read its header). Run it only when Harsh asks for a release. The version is set once for every target, at the project level, and the git tag is the record of it, so no file changes at a release. Going back installs an older app only: the server and its database stay as they are.
 - The app for everyday use is always `-configuration Release`. A Debug build must never be renamed or installed as Pancham.
 - Nothing of kamaji may get into a Debug build. `scripts/check_editions` checks that on every pull request.
 
