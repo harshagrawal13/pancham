@@ -14,7 +14,7 @@ struct BreakdownView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 34) {
                 VStack(alignment: .leading, spacing: 6) {
-                    WordButton("All sessions", action: onBack)
+                    if !Device.isPhone { WordButton("All sessions", action: onBack) }
                     title
                 }
                 if let caveat = breakdown.caveat {
@@ -23,18 +23,18 @@ struct BreakdownView: View {
                 if breakdown.score != nil {
                     if isLatest, let faster = breakdown.suggestedBPM { tempoChoice(faster) }
                     aspects
-                    HStack(alignment: .top, spacing: 36) {
+                    Columns(spacing: 36) {
                         points("Work on next", breakdown.next)
                         if !breakdown.good.isEmpty { points("What was good", breakdown.good) }
                     }
-                    HStack(alignment: .top, spacing: 36) {
+                    Columns(spacing: 36) {
                         if !breakdown.weakMoves.isEmpty { moves }
                         if !breakdown.swaras.isEmpty { swaras }
                     }
                 }
             }
             .frame(maxWidth: 860, alignment: .leading)
-            .padding(EdgeInsets(top: 24, leading: 48, bottom: 48, trailing: 48))
+            .padding(EdgeInsets(top: Device.isPhone ? 8 : 24, leading: Theme.margin, bottom: 48, trailing: Theme.margin))
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -64,7 +64,7 @@ struct BreakdownView: View {
     }
 
     private func tempoChoice(_ faster: Int) -> some View {
-        HStack(spacing: 18) {
+        Columns(alignment: .center, spacing: 18, phoneSpacing: 12) {
             Text(tempo == faster ? "Your next session opens at \(faster) BPM." : "You are ready for a little more speed. Try \(faster) BPM next time?")
                 .font(Theme.ui(.body))
                 .foregroundStyle(Theme.ink)
@@ -77,7 +77,7 @@ struct BreakdownView: View {
     }
 
     private var aspects: some View {
-        HStack(alignment: .top, spacing: 28) {
+        Columns(spacing: 28) {
             aspect("Arrivals", breakdown.arrival)
             aspect("Holding", breakdown.hold)
             aspect("Consistency", breakdown.consistency)

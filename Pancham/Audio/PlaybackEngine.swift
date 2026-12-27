@@ -83,7 +83,7 @@ final class PlaybackEngine {
         var id: String { rawValue }
     }
 
-    static let noAudioMessage = "Your Mac isn't playing any sound just now. Check the sound output, then try again."
+    static let noAudioMessage = "Your \(Device.name) isn't playing any sound just now. Check the sound output, then try again."
     static let defaultBPM: Double = 120
     nonisolated static let minBPM: Double = 20
     nonisolated static let maxBPM: Double = 300
@@ -325,6 +325,7 @@ final class PlaybackEngine {
         }
         if !engine.isRunning {
             do {
+                try SoundSession.activate()
                 try engine.start()
             } catch {
                 audioError = "Audio output failed to start: \(error.localizedDescription)"

@@ -92,7 +92,7 @@ final class TunerEngine {
 
     static let saRange: ClosedRange<Int> = 45...72
     static let inTuneThresholdCents: Double = 12
-    static let noDroneMessage = "Your Mac isn't playing any sound just now. Check the sound output, then turn the drone off and on."
+    static let noDroneMessage = "Your \(Device.name) isn't playing any sound just now. Check the sound output, then turn the drone off and on."
     static let targetHoldGoal: Double = 4.0
 
     // MARK: - Observable State (Low-Frequency)
@@ -148,7 +148,11 @@ final class TunerEngine {
     @ObservationIgnored private let droneMix = AVAudioMixerNode()
     @ObservationIgnored private let drone = TanpuraDrone(tuning: TanpuraTuning(tonicMidi: 57, firstString: .pa))
     @ObservationIgnored private var graphBuilt = false
+    #if os(iOS)
+    @ObservationIgnored private var microphone: PhoneMicrophone?
+    #else
     @ObservationIgnored private var tapInstalled = false
+    #endif
     @ObservationIgnored private var isActive = false
     @ObservationIgnored private var withVoice = false
     @ObservationIgnored private var isFadingOut = false
@@ -225,6 +229,7 @@ final class TunerEngine {
                 self.micPermission = granted ? .granted : .denied
             }
 
+            SoundSession.isListening = granted
             self.setupGraph()
             if granted {
                 self.installMicTap()
@@ -251,6 +256,7 @@ final class TunerEngine {
         if engine.isRunning {
             engine.stop()
         }
+        SoundSession.isListening = false
 
         isListening = false
         isFadingOut = false
@@ -298,6 +304,7 @@ final class TunerEngine {
         setupGraph()
         guard !engine.isRunning else { return true }
         do {
+            try SoundSession.activate()
             try engine.start()
             audioError = nil
             return true
@@ -313,6 +320,9 @@ final class TunerEngine {
         guard isActive else { return }
         guard ensureEngineRunning() else { return }
 
+        #if os(iOS)
+        microphone?.wake()
+        #endif
         droneFadeTask?.cancel()
         isFadingOut = false
 
@@ -375,18 +385,12 @@ final class TunerEngine {
 
     private func installMicTap() {
         removeMicTap()
-        let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0 else { return }
-
-        let sampleRate = format.sampleRate
         let detector = yinDetector
         let queue = dspQueue
-
-        input.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buffer, _ in
+        let hear: AVAudioNodeTapBlock = { [weak self] buffer, _ in
             // Real-time audio thread: ONLY copy samples and hand off to DSP queue (no YIN math, no Task).
             guard let ch = buffer.floatChannelData?[0] else { return }
-            let count = Int(buffer.frameLength)
+            let count = Int(buffer.frameLength), sampleRate = buffer.format.sampleRate
             guard count >= 512 else { return }
             let copy = Array(UnsafeBufferPointer(start: ch, count: min(count, 4096)))
             queue.async { [weak self] in
@@ -396,14 +400,27 @@ final class TunerEngine {
                 }
             }
         }
+        #if os(iOS)
+        microphone = PhoneMicrophone(bufferSize: 2048, hear)
+        #else
+        let input = engine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else { return }
+        input.installTap(onBus: 0, bufferSize: 2048, format: format, block: hear)
         tapInstalled = true
+        #endif
     }
 
     private func removeMicTap() {
+        #if os(iOS)
+        microphone?.stop()
+        microphone = nil
+        #else
         if tapInstalled {
             engine.inputNode.removeTap(onBus: 0)
             tapInstalled = false
         }
+        #endif
     }
 
     // MARK: - Pitch Telemetry & Riyaz Session

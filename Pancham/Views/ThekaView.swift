@@ -36,7 +36,7 @@ struct ThekaView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(.horizontal, 48)
+        .padding(.horizontal, Theme.margin)
         .padding(.vertical, 28)
         .accessibilityElement()
         .accessibilityLabel(theka.map(\.name).joined(separator: " "))

@@ -40,6 +40,21 @@ It needs `Config/Local.xcconfig` to reach the server. The built app holds that t
 
 Requires Xcode 16+ on macOS 15 Sequoia. After changing `project.yml`, run `xcodegen generate` (`brew install xcodegen`).
 
+## Pancham for iPhone
+
+The same three modes and the same account, laid out for one hand: the modes are tabs, and play, Sa and the tempo sit under the thumb. Songs sync with the Mac. Riyaz sessions stay on the device they were sung on.
+
+To put it on your own iPhone, from a Mac with Xcode:
+
+1. In Xcode's settings, under Accounts, add your Apple Account.
+2. Open `Pancham.xcodeproj`, choose the PanchamPhone scheme and target, and under Signing & Capabilities choose your team for Release. A team in `Config/Local.xcconfig` as `PANCHAM_TEAM = <its id>` stays chosen.
+3. Connect the iPhone, and turn on Developer Mode when it asks (Settings, Privacy & Security).
+4. In Product, Scheme, Edit Scheme, set Run to Release, then run it. The first time, trust yourself on the phone under Settings, General, VPN & Device Management.
+
+Without a paid Apple Developer membership this lasts 7 days, and then has to be run from Xcode again. The songs are safe on the server meanwhile.
+
+A Debug build is Pancham Dev for the simulator. It uses the server of `scripts/dev start`, which a real phone can't reach.
+
 ## Input DSL
 
 Typed onto each matra:
@@ -69,6 +84,7 @@ Pancham/
     Fonts/       Bundled Noto Serif Devanagari
   Assets.xcassets
   Info.plist     ATSApplicationFontsPath, UTExportedTypeDeclarations for .pancham
+PanchamPhone/      The iPhone app's own screens. Everything else it takes from Pancham/
 Examples/
   aaj-ibaadat.pancham, sakhi-ae-ri.pancham  (sample compositions)
 project.yml      xcodegen spec

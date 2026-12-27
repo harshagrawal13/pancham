@@ -97,12 +97,12 @@ extension Breakdown {
             (good, weakMoves, swaras, next) = ([], [], [], [])
             suggestedBPM = nil
             caveat = switch trouble {
-            case .notAllowed: "Pancham isn't allowed to use the microphone. Turn it on in System Settings, under Privacy & Security, Microphone."
-            case .noMicrophone: "No microphone could be started. If the lid is closed, the Mac's own microphone is off."
+            case .notAllowed: "Pancham isn't allowed to use the microphone. Turn it on in \(Device.settings), under Privacy & Security, Microphone."
+            case .noMicrophone: Device.noMicrophone
             case nil where 60 / Double(bpm) < NoteJudge.shortestNote: "At \(bpm) BPM the notes are too short to judge. Take it slower for a grade."
             case nil: notes.count < Self.enoughNotes
                 ? "Sing for at least a minute and I can tell you more."
-                : "Only \(heard) of \(notes.count) notes came through clearly. Sit closer to the Mac, or turn the sitar down."
+                : "Only \(heard) of \(notes.count) notes came through clearly. Sit closer to the \(Device.name), or turn the sitar down."
             }
             return
         }

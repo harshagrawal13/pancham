@@ -6,18 +6,23 @@ struct VoiceView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 26) {
+            VStack(spacing: Device.isPhone ? 20 : 26) {
                 VStack(spacing: 10) {
                     SungSwara(live: tuner.live)
                     CentsTrail(live: tuner.live)
                 }
                 help
                 VStack(spacing: 10) {
-                    Ladder(tuner: tuner)
+                    if Device.isPhone {
+                        Ladder(tuner: tuner, range: 0...12)
+                        Ladder(tuner: tuner, range: -12...(-1))
+                    } else {
+                        Ladder(tuner: tuner, range: -12...12)
+                    }
                     TargetHold(tuner: tuner)
                 }
-                HStack(spacing: 32) {
-                    FirstStringChoice(tuner: tuner)
+                Columns(alignment: .center, spacing: 32, phoneAlignment: .center, phoneSpacing: 16) {
+                    if !Device.isPhone { FirstStringChoice(tuner: tuner) }
                     if tuner.isListening {
                         SolidButton(tuner.sessionActive ? "Finish" : "Score my singing") {
                             tuner.sessionActive ? tuner.endSession() : tuner.startSession()
@@ -26,8 +31,8 @@ struct VoiceView: View {
                 }
                 if let summary = tuner.lastSummary { VoiceSummary(summary: summary) }
             }
-            .padding(.horizontal, 48)
-            .padding(.vertical, 28)
+            .padding(.horizontal, Theme.margin)
+            .padding(.vertical, Device.isPhone ? 12 : 28)
             .frame(maxWidth: 980)
             .frame(maxWidth: .infinity)
         }
@@ -39,7 +44,7 @@ struct VoiceView: View {
         if let error = tuner.audioError {
             Text(error).font(Theme.ui(.body)).foregroundStyle(Theme.accent)
         } else if tuner.micPermission == .denied {
-            Text("The microphone is off for Pancham. Turn it on in System Settings, under Privacy & Security, to see your voice here.")
+            Text("The microphone is off for Pancham. Turn it on in \(Device.settings), under Privacy & Security, to see your voice here.")
                 .font(Theme.ui(.body))
                 .foregroundStyle(Theme.accent)
         } else {
@@ -59,7 +64,7 @@ private struct SungSwara: View {
         VStack(spacing: 4) {
             SwaraView(token: (swara ?? Swara(semitone: 0)).token, fontSize: 104,
                       color: swara == nil ? Theme.line : live.onTarget ? Theme.good : Theme.ink)
-                .frame(height: 176)
+                .frame(height: Device.isPhone ? 150 : 176)
             Text(reading)
                 .font(Theme.ui(.body))
                 .monospacedDigit()
@@ -106,7 +111,7 @@ private struct CentsTrail: View {
                 context.fill(Path(ellipseIn: CGRect(x: center.x - 9, y: center.y - 9, width: 18, height: 18)), with: .color(Theme.accent))
             }
         }
-        .frame(height: 110)
+        .frame(height: Device.isPhone ? 60 : 110)
         .accessibilityHidden(true)
         .onReceive(clock) { _ in
             let cents = live.pitchHz == nil ? nil : live.cents
@@ -117,13 +122,14 @@ private struct CentsTrail: View {
     }
 }
 
-/// Every swara from mandra Sa to taar Sa. Clicking one makes it the one to hold.
+/// The swaras of a range, up to all from mandra Sa to taar Sa. Clicking one makes it the one to hold.
 private struct Ladder: View {
     let tuner: TunerEngine
+    let range: ClosedRange<Int>
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(Swara.allRungs.reversed()) { swara in
+            ForEach(Swara.allRungs.reversed().filter { range.contains($0.semitone) }) { swara in
                 let isTarget = tuner.targetSemitone == swara.semitone
                 Button { tuner.targetSemitone = isTarget ? nil : swara.semitone } label: {
                     SwaraView(token: swara.token, fontSize: 16, color: isTarget ? Theme.accent : swara.pitchClass == 0 ? Theme.ink : Theme.soft)
@@ -138,20 +144,22 @@ private struct Ladder: View {
                 .accessibilityAddTraits(isTarget ? .isSelected : [])
             }
         }
-        .overlay(alignment: .bottomLeading) { LadderMark(live: tuner.live) }
+        .overlay(alignment: .bottomLeading) { LadderMark(live: tuner.live, range: range) }
     }
 }
 
 private struct LadderMark: View {
     let live: TunerTelemetry
+    let range: ClosedRange<Int>
 
     var body: some View {
         GeometryReader { geo in
-            if let pitch = live.midiFloat, (-12.5...12.5).contains(pitch) {
+            let low = Double(range.lowerBound) - 0.5
+            if let pitch = live.midiFloat, (low...(Double(range.upperBound) + 0.5)).contains(pitch) {
                 Circle()
                     .fill(live.onTarget ? Theme.good : Theme.accent)
                     .frame(width: 7, height: 7)
-                    .position(x: (pitch + 12.5) / 25 * geo.size.width, y: geo.size.height)
+                    .position(x: (pitch - low) / Double(range.count) * geo.size.width, y: geo.size.height)
                     .animation(.linear(duration: 0.045), value: pitch)
             }
         }
@@ -194,8 +202,8 @@ private struct VoiceSummary: View {
                         Text(stat.swara.roman).foregroundStyle(Theme.ink)
                         Text("\(Int((stat.accuracy * 100).rounded()))% in tune")
                             .foregroundStyle(summary.needsWork.contains { $0.id == stat.id } ? Theme.accent : Theme.ink)
-                        Text("sung for \(time(stat.sungSeconds))").foregroundStyle(Theme.soft)
-                        Text("longest hold \(time(stat.bestHold))").foregroundStyle(Theme.soft)
+                        if !Device.isPhone { Text("sung for \(time(stat.sungSeconds))").foregroundStyle(Theme.soft) }
+                        Text("\(Device.isPhone ? "held" : "longest hold") \(time(stat.bestHold))").foregroundStyle(Theme.soft)
                     }
                 }
             }

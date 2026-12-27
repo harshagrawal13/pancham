@@ -18,19 +18,19 @@ struct PracticeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 40) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Your practice").font(Theme.serif(.title)).foregroundStyle(Theme.ink)
+                    if !Device.isPhone { Text("Your practice").font(Theme.serif(.title)).foregroundStyle(Theme.ink) }
                     if log.couldNotSave {
-                        Text("The last session couldn't be saved on this Mac.").font(Theme.ui(.body)).foregroundStyle(Theme.accent)
+                        Text("The last session couldn't be saved on this \(Device.name).").font(Theme.ui(.body)).foregroundStyle(Theme.accent)
                     }
                 }
-                HStack(alignment: .top, spacing: 56) {
+                Columns(spacing: 56) {
                     days(month, chosen: day)
                     sessions(on: day, in: month)
                 }
                 PracticeTrend(sessions: log.sessions, onOpen: onOpen)
             }
             .frame(maxWidth: 860, alignment: .leading)
-            .padding(EdgeInsets(top: 36, leading: 48, bottom: 48, trailing: 48))
+            .padding(EdgeInsets(top: Device.isPhone ? 8 : 36, leading: Theme.margin, bottom: 48, trailing: Theme.margin))
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -39,6 +39,9 @@ struct PracticeView: View {
     // MARK: - The month
 
     private static let cell: CGFloat = 44
+    /// On a phone the month is as wide as the page.
+    private static let least: CGFloat = Device.isPhone ? 0 : cell
+    private static let most: CGFloat = Device.isPhone ? .infinity : cell
 
     private func days(_ month: PracticeMonth, chosen: Date?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -56,7 +59,7 @@ struct PracticeView: View {
                         Text(calendar.veryShortStandaloneWeekdaySymbols[(index + calendar.firstWeekday - 1) % 7])
                             .font(Theme.ui(.label))
                             .foregroundStyle(Theme.soft)
-                            .frame(width: Self.cell, height: 24)
+                            .frame(minWidth: Self.least, maxWidth: Self.most, minHeight: 24, maxHeight: 24)
                     }
                 }
                 .accessibilityHidden(true)
@@ -66,7 +69,7 @@ struct PracticeView: View {
                             if let day = month.weeks[week][index] {
                                 dayCell(day, sessions: month.sessions[day]?.count ?? 0, isChosen: day == chosen)
                             } else {
-                                Color.clear.frame(width: Self.cell, height: Self.cell)
+                                Color.clear.frame(minWidth: Self.least, maxWidth: Self.most, minHeight: Self.cell, maxHeight: Self.cell)
                             }
                         }
                     }
@@ -74,7 +77,7 @@ struct PracticeView: View {
             }
             Text(summary(month)).font(Theme.ui(.label)).foregroundStyle(Theme.soft)
         }
-        .frame(width: Self.cell * 7)
+        .frame(minWidth: Self.least * 7, maxWidth: Self.most * 7)
     }
 
     private func summary(_ month: PracticeMonth) -> String {
@@ -92,7 +95,7 @@ struct PracticeView: View {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(isOn ? Theme.soft : Theme.line)
-                .frame(width: 30, height: 30)
+                .frame(width: Device.isPhone ? 44 : 30, height: Device.isPhone ? 44 : 30)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -112,7 +115,7 @@ struct PracticeView: View {
                 .overlay {
                     if calendar.isDateInToday(day), sessions == 0 { Circle().strokeBorder(Theme.soft, lineWidth: 1) }
                 }
-                .frame(width: Self.cell, height: Self.cell)
+                .frame(minWidth: Self.least, maxWidth: Self.most, minHeight: Self.cell, maxHeight: Self.cell)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -226,9 +229,7 @@ private struct PracticeTrend: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline, spacing: 20) {
                     Text("Over time").font(Theme.serif(.heading)).foregroundStyle(Theme.ink)
-                    ForEach(Measure.allCases, id: \.self) { choice in
-                        WordButton(choice.rawValue, isOn: measure == choice, onColor: Theme.accent) { measure = choice }
-                    }
+                    if !Device.isPhone { choices }
                     Spacer(minLength: 0)
                     if let point = points.first(where: { $0.id == pointed }) {
                         Text("\(point.session.start.formatted(.dateTime.day().month(.abbreviated))): \(point.value)\(measure == .tempo ? " BPM" : "")")
@@ -237,12 +238,21 @@ private struct PracticeTrend: View {
                             .lineLimit(1)
                     }
                 }
+                if Device.isPhone {
+                    ScrollView(.horizontal) { HStack(spacing: 20) { choices } }.scrollIndicators(.hidden)
+                }
                 if points.count > 1 {
                     chart(points)
                 } else {
                     Text("This fills in once two sessions have been graded.").font(Theme.ui(.body)).foregroundStyle(Theme.soft)
                 }
             }
+        }
+    }
+
+    private var choices: some View {
+        ForEach(Measure.allCases, id: \.self) { choice in
+            WordButton(choice.rawValue, isOn: measure == choice, onColor: Theme.accent) { measure = choice }
         }
     }
 
@@ -266,7 +276,7 @@ private struct PracticeTrend: View {
         .chartXScale(domain: first...Date.now, range: .plotDimension(startPadding: 8, endPadding: 28))
         .chartYScale(domain: scale(points.map(\.value)))
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 6)) { _ in
+            AxisMarks(values: .automatic(desiredCount: Device.isPhone ? 4 : 6)) { _ in
                 AxisValueLabel(format: dates)
                     .font(Theme.ui(.label))
                     .foregroundStyle(Theme.soft)
@@ -280,13 +290,18 @@ private struct PracticeTrend: View {
         }
         .chartOverlay { chart in
             GeometryReader { geo in
+                let point = { (x: CGFloat) in
+                    guard let plot = chart.plotFrame else { return }
+                    let x = x - geo[plot].minX
+                    pointed = points.min { distance($0, x, chart) < distance($1, x, chart) }?.id
+                }
                 Rectangle().fill(.clear).contentShape(Rectangle())
                     .onContinuousHover { phase in
-                        guard case .active(let place) = phase, let plot = chart.plotFrame else { return pointed = nil }
-                        let x = place.x - geo[plot].minX
-                        pointed = points.min { distance($0, x, chart) < distance($1, x, chart) }?.id
+                        guard case .active(let place) = phase else { return pointed = nil }
+                        point(place.x)
                     }
-                    .onTapGesture {
+                    .onTapGesture { place in
+                        if Device.isPhone { return point(place.x) }         // a finger only asks what the point is
                         if let breakdown = points.first(where: { $0.id == pointed })?.session.breakdown { onOpen(breakdown) }
                     }
             }

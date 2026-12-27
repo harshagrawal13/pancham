@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""Signs in to Pancham Dev's own server and writes the session file that the app opens with. Prints the account's id.
+
+  scripts/dev_session path/to/session.json
+"""
+
+import datetime
+import json
+import sys
+import urllib.request
+
+req = urllib.request.Request("http://127.0.0.1:18005/auth/v1/verify", headers={"Content-Type": "application/json"},
+                             data=json.dumps({"email": "me@pancham.test", "token": "123456"}).encode())
+with urllib.request.urlopen(req, timeout=10) as r:
+    s = json.loads(r.read())
+expires = datetime.datetime.fromtimestamp(s["expires_at"], datetime.timezone.utc)
+with open(sys.argv[1], "w") as f:
+    json.dump({"account": {"id": s["user"]["id"], "email": s["user"]["email"], "isAdmin": s["user"]["admin"]},
+               "accessToken": s["access_token"], "refreshToken": s["refresh_token"],
+               "expiresAt": expires.strftime("%Y-%m-%dT%H:%M:%SZ")}, f)
+print(s["user"]["id"])

@@ -100,7 +100,7 @@ final class RiyazSession {
         guard isListening else { return nil }
         return switch listener.trouble {
         case nil: nil
-        case .notAllowed: "Not graded: the microphone is off in System Settings"
+        case .notAllowed: "Not graded: the microphone is off in \(Device.settings)"
         case .noMicrophone: "Not graded: no microphone"
         }
     }
@@ -154,7 +154,7 @@ final class RiyazSession {
     }
 
     /// A session with enough singing in it is graded, however it is left.
-    private func leaveSession() {
+    func leaveSession() {
         playback.stop()
         if hasSung {
             finish()

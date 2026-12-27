@@ -120,7 +120,7 @@ struct PerformanceEditorView: View {
             }
             .padding(16)
         }
-        .frame(width: 480, height: 460)
+        .sheetSize(width: 480, height: 460)
         .background(Theme.bg)
     }
 

@@ -1,5 +1,7 @@
 import AVFoundation
+#if os(macOS)
 import CoreAudio
+#endif
 import Observation
 
 /// Records a riyaz session, both the singer and what the app itself played, and has it graded when it ends.
@@ -39,6 +41,7 @@ final class RiyazListener {
         if await AVCaptureDevice.requestAccess(for: .audio) {
             // The person may have finished while macOS was asking.
             guard state == .listening else { return }
+            SoundSession.isListening = true
             microphone = Microphone(live)
             if microphone == nil { trouble = .noMicrophone }
         } else {
@@ -53,6 +56,9 @@ final class RiyazListener {
         playback.onStretch = { [weak self] stretch in
             self?.keep()
             guard let stretch else { return }
+            #if os(iOS)
+            self?.microphone?.wake()
+            #endif
             live.begin(stretch)
             self?.marks.begin(at: Int((stretch.matra - 1e-3).rounded(.up)))
         }
@@ -107,6 +113,7 @@ final class RiyazListener {
         playback.onOutput = nil
         microphone?.stop()
         microphone = nil
+        SoundSession.isListening = false
     }
 
     private func keep() {
@@ -119,7 +126,7 @@ private final class LiveRecording: @unchecked Sendable {
     private let lock = NSLock()
     private var stretch: PlaybackEngine.Stretch?
     private var voice = TimedSound(), played = TimedSound()
-    private var converter: AVAudioConverter?
+    private let resampler = Resampler()
 
     func begin(_ stretch: PlaybackEngine.Stretch) {
         lock.withLock {
@@ -163,6 +170,10 @@ private final class LiveRecording: @unchecked Sendable {
         lock.withLock { stretch.map { $0.heardAt - $0.matra * 60 / $0.bpm == origin } ?? false }
     }
 
+    #if DEBUG
+    var playing: PlaybackEngine.Stretch? { lock.withLock { stretch } }
+    #endif
+
     func addVoice(_ samples: UnsafeBufferPointer<Float>, at time: Double) {
         lock.withLock {
             if stretch != nil { voice.add(samples, at: time) }
@@ -172,30 +183,62 @@ private final class LiveRecording: @unchecked Sendable {
     func addPlayed(_ buffer: AVAudioPCMBuffer, at time: Double) {
         lock.withLock {
             guard stretch != nil else { return }
-            if converter?.inputFormat != buffer.format {
-                converter = AVAudioConverter(from: buffer.format, to: Microphone.format)
-            }
-            let ratio = EchoCanceller.sampleRate / buffer.format.sampleRate
-            guard let converter,
-                  let out = AVAudioPCMBuffer(pcmFormat: Microphone.format, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 64)
-            else { return }
-            var given = false
-            converter.convert(to: out, error: nil) { _, status in
-                status.pointee = given ? .noDataNow : .haveData
-                defer { given = true }
-                return given ? nil : buffer
-            }
-            if let samples = out.floatChannelData?[0] {
-                played.add(UnsafeBufferPointer(start: samples, count: Int(out.frameLength)), at: time)
-            }
+            resampler.convert(buffer) { played.add($0, at: time) }
         }
     }
 }
 
+/// Brings sound to the rate and the one channel that the grading works in.
+final class Resampler {
+    private static let format = AVAudioFormat(standardFormatWithSampleRate: EchoCanceller.sampleRate, channels: 1)!
+    private var converter: AVAudioConverter?
+
+    func convert(_ buffer: AVAudioPCMBuffer, _ use: (UnsafeBufferPointer<Float>) -> Void) {
+        if converter?.inputFormat != buffer.format {
+            converter = AVAudioConverter(from: buffer.format, to: Self.format)
+        }
+        let ratio = EchoCanceller.sampleRate / buffer.format.sampleRate
+        guard let converter,
+              let out = AVAudioPCMBuffer(pcmFormat: Self.format, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 64)
+        else { return }
+        var given = false
+        converter.convert(to: out, error: nil) { _, status in
+            status.pointee = given ? .noDataNow : .haveData
+            defer { given = true }
+            return given ? nil : buffer
+        }
+        if let samples = out.floatChannelData?[0] {
+            use(UnsafeBufferPointer(start: samples, count: Int(out.frameLength)))
+        }
+    }
+}
+
+#if os(iOS)
+/// The phone's microphone, heard at the rate that the grading works in.
+private final class Microphone {
+    private let source: VoiceSource
+
+    init?(_ live: LiveRecording) {
+        #if DEBUG
+        if let singer = TestSinger(playing: { live.playing }, hear: { live.addVoice($0, at: $1) }) {
+            source = singer
+            return
+        }
+        #endif
+        let resampler = Resampler()
+        guard let microphone = PhoneMicrophone(bufferSize: 4096, { buffer, time in
+            guard time.isHostTimeValid else { return }
+            resampler.convert(buffer) { live.addVoice($0, at: AVAudioTime.seconds(forHostTime: time.hostTime)) }
+        }) else { return nil }
+        source = microphone
+    }
+
+    func wake() { source.wake() }
+    func stop() { source.stop() }
+}
+#else
 /// The microphone on its own, apart from the engine that plays, so that opening it can't disturb the music.
 private final class Microphone: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
-    static let format = AVAudioFormat(standardFormatWithSampleRate: EchoCanceller.sampleRate, channels: 1)!
-
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "com.harshagrawal.pancham.riyaz.microphone", qos: .userInitiated)
     private let live: LiveRecording
@@ -245,3 +288,4 @@ private final class Microphone: NSObject, AVCaptureAudioDataOutputSampleBufferDe
         }
     }
 }
+#endif

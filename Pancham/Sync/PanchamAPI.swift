@@ -346,5 +346,5 @@ final class PanchamAPI {
         }
     }
 
-    nonisolated static let deviceName: String = Host.current().localizedName ?? "Mac"
+    nonisolated static let deviceName: String = Device.ownName
 }

@@ -23,7 +23,7 @@ struct LoginView: View {
 
             VStack(spacing: 22) {
                 Text(step == .email
-                     ? "Sign in with your email to keep your songs on every Mac you use."
+                     ? "Sign in with your email to keep your songs on every \(Device.isPhone ? "iPhone and " : "")Mac you use."
                      : "Enter the 6-digit code sent to \(email.trimmingCharacters(in: .whitespacesAndNewlines)).")
                     .font(Theme.ui(.body))
                     .foregroundStyle(Theme.soft)
@@ -36,6 +36,11 @@ struct LoginView: View {
                         .ruledField(isFocused: focusedField == .email)
                         .focused($focusedField, equals: .email)
                         .textContentType(.username)
+                        #if os(iOS)
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        #endif
                         .onSubmit(sendCode)
                     SolidButton(busy ? "Sending…" : "Send me a code", action: sendCode)
                         .disabled(isEmpty(email))
@@ -47,6 +52,9 @@ struct LoginView: View {
                         .ruledField(isFocused: focusedField == .code)
                         .focused($focusedField, equals: .code)
                         .textContentType(.oneTimeCode)
+                        #if os(iOS)
+                        .keyboardType(.numberPad)
+                        #endif
                         .onSubmit(verifyCode)
                     SolidButton(busy ? "Signing in…" : "Sign in", action: verifyCode)
                         .disabled(isEmpty(code))
