@@ -103,25 +103,17 @@ private struct WordsField: View {
     var body: some View {
         HStack(spacing: 8) {
             step("chevron.left", "Matra before", .left)
-            WordsInput(text: writer.box?.text ?? "", onText: write) { press(.enter) }
+            WordsInput(text: writer.box?.text ?? "", onText: write) { writer.press(.enter) }
                 .frame(height: Theme.touch)
                 .background(Theme.raised, in: RoundedRectangle(cornerRadius: 9))
             step("chevron.right", "Next matra", .right)
-            Button("Swaras") { press(.tab) }
+            Button("Swaras") { writer.press(.tab) }
                 .font(Theme.ui(.body, weight: .medium))
                 .foregroundStyle(Theme.accent)
                 .frame(height: Theme.touch)
                 .padding(.horizontal, 6)
         }
         .padding(8)
-        .onAppear { edit.follow(writer, in: composition) }
-        .onChange(of: WordsEdit.Place(writer)) { edit.follow(writer, in: composition) }
-        .onDisappear { edit.follow(writer, in: composition) }
-    }
-
-    private func press(_ key: Writer.Key) {
-        writer.press(key)
-        edit.follow(writer, in: composition)
     }
 
     /// Puts what was typed on the page, a word to each matra, and returns what the field should show now.
@@ -130,18 +122,18 @@ private struct WordsField: View {
         for (index, word) in words.enumerated() {
             if index > 0 {
                 let place = WordsEdit.Place(writer)
-                press(.space)
+                writer.press(.space)
                 if WordsEdit.Place(writer) == place { break }           // the last matra of the song
                 // Only arriving at a matra leaves its words alone.
                 if word.isEmpty { continue }
             }
-            if let box = writer.box, box.text != word { box.text = String(word) }
+            edit.put(String(word), at: writer, in: composition)
         }
         return writer.box?.text ?? ""
     }
 
     private func step(_ symbol: String, _ label: String, _ key: Writer.Key) -> some View {
-        Button { press(key) } label: {
+        Button { writer.press(key) } label: {
             Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
                 .frame(width: 40, height: Theme.touch)
                 .contentShape(Rectangle())
@@ -151,7 +143,7 @@ private struct WordsField: View {
     }
 }
 
-/// Makes everything typed at one matra a single step to undo.
+/// Makes everything typed at one matra a single step to undo, from its first letter on.
 @MainActor
 private final class WordsEdit {
     struct Place: Equatable {
@@ -167,21 +159,18 @@ private final class WordsEdit {
     private var place: Place?
     private var before = ""
 
-    /// Called wherever the caret may have moved. The matra it left can be undone from here on.
-    func follow(_ writer: Writer, in composition: Composition) {
+    func put(_ word: String, at writer: Writer, in composition: Composition) {
+        guard let box = writer.box, let row = writer.row, box.text != word else { return }
         let now = Place(writer)
-        guard now != place else { return }
-        keepUndo(in: composition)
-        place = now
-        before = writer.isInWords ? writer.box?.text ?? "" : ""
-    }
-
-    private func keepUndo(in composition: Composition) {
-        guard let place, let row = place.row, composition.sections.indices.contains(row.section),
-              composition.sections[row.section].lines.indices.contains(row.line) else { return }
-        let line = composition.sections[row.section].lines[row.line]
-        guard line.type == .lyric, line.cells.indices.contains(place.cell), line.cells[place.cell].text != before else { return }
-        composition.registerCellUndo(section: row.section, line: row.line, cell: place.cell, restoring: before)
+        if place != now {
+            place = now
+            before = box.text
+        }
+        // Also after an undo, which brings back what was there before.
+        if box.text == before {
+            composition.registerCellUndo(section: row.section, line: row.line, cell: writer.cell, restoring: before)
+        }
+        box.text = word
     }
 }
 

@@ -9,6 +9,8 @@ struct PhoneLibrary: View {
     @State private var playback: PlaybackEngine
     @State private var riyaz: RiyazSession
     @State private var sounds: SoundGuard
+    /// Whether Songs shows a song rather than the list.
+    @State private var isSongOpen = false
 
     @Environment(\.scenePhase) private var phase
 
@@ -37,7 +39,7 @@ struct PhoneLibrary: View {
                 PhoneRiyaz(session: riyaz)
             }
             Tab(Mode.songs.name, systemImage: "music.note.list", value: Mode.songs) {
-                SongList(ws: ws, playback: playback, isShown: mode == .songs, onSignOut: signOut)
+                SongList(ws: ws, playback: playback, isShown: mode == .songs, isSongOpen: $isSongOpen, onSignOut: signOut)
             }
         }
         .overlay(alignment: .top) { Notice(ws: ws) }
@@ -86,7 +88,7 @@ struct PhoneLibrary: View {
         if !urls.isEmpty { go(to: .songs) }
         for url in urls {
             let isScoped = url.startAccessingSecurityScopedResource()
-            ws.importExternal(url)
+            if ws.importExternal(url) { isSongOpen = true }
             if isScoped { url.stopAccessingSecurityScopedResource() }
         }
     }

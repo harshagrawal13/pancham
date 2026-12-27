@@ -5,9 +5,9 @@ struct SongList: View {
     let ws: LibraryWorkspace
     let playback: PlaybackEngine
     let isShown: Bool
+    @Binding var isSongOpen: Bool
     let onSignOut: () -> Void
 
-    @State private var isSongOpen = false
     /// A song that was just made, and opens for writing.
     @State private var newSong: URL?
     @State private var query = ""

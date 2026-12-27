@@ -315,14 +315,17 @@ final class LibraryWorkspace {
         }
     }
 
-    func importExternal(_ url: URL) {
+    @discardableResult
+    func importExternal(_ url: URL) -> Bool {
         flushEdits()
         if let imported = library.importFile(from: url) {
             selectedURL = imported
             loadSelected(force: true)
             engine.kick()
+            return true
         } else {
             flash("Couldn't import file.")
+            return false
         }
     }
 
