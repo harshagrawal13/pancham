@@ -147,7 +147,8 @@ enum NoteJudge {
         }
         if previous == notes[i].swar {
             // The same note again: a gap in the voice shows it, or nothing does.
-            let near = max(0, index(expected - matra * 0.2))..<min(voice.count, index(expected + matra * 0.25))
+            // The recording may end before it, when it is only just being sung.
+            let near = (index(expected - matra * 0.2)..<index(expected + matra * 0.25)).clamped(to: from..<to)
             let gap = near.last { $0 > 0 && voice[$0] != nil && voice[$0 - 1] == nil }
             return gap.map { Double($0) * step } ?? expected
         }
