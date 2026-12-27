@@ -28,12 +28,15 @@ scripts/dev
 
 builds Pancham Dev from this checkout, puts it in `~/Applications`, starts its server and opens it. Sign in as `me@pancham.test` with the code `123456`. `scripts/dev start` starts the server again after a restart, `stop` stops it, and `reset` goes back to the samples.
 
-To build the everyday app (it needs `Config/Local.xcconfig` to reach the server):
+The everyday app comes in versions. Each is a tag on main and a built app, kept in `~/Applications/Pancham Releases`:
 
 ```
-xcodebuild -project Pancham.xcodeproj -scheme Pancham -configuration Release -destination 'platform=macOS' \
-  -derivedDataPath build/release build      # makes build/release/Build/Products/Release/Pancham.app
+scripts/release 1.1            # build main as 1.1, check it, keep it and tag it
+scripts/release install 1.1    # install it, or go back to an older one
+scripts/release list
 ```
+
+It needs `Config/Local.xcconfig` to reach the server. The built app holds that token, so don't put it anywhere public. The version is in the About window; build number 0 means it was built by hand.
 
 Requires Xcode 16+ on macOS 15 Sequoia. After changing `project.yml`, run `xcodegen generate` (`brew install xcodegen`).
 
