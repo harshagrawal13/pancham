@@ -311,18 +311,21 @@ final class LibraryWorkspace {
 
         let lib = storage.isGlobal(target) ? global : library
         if !lib.delete(target) {
-            flash("Couldn't move item to Trash.")
+            flash(Device.isPhone ? "Couldn't delete it." : "Couldn't move item to Trash.")
         }
     }
 
-    func importExternal(_ url: URL) {
+    @discardableResult
+    func importExternal(_ url: URL) -> Bool {
         flushEdits()
         if let imported = library.importFile(from: url) {
             selectedURL = imported
             loadSelected(force: true)
             engine.kick()
+            return true
         } else {
             flash("Couldn't import file.")
+            return false
         }
     }
 

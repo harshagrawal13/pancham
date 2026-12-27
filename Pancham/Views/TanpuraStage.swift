@@ -6,8 +6,8 @@ struct TanpuraStage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Choices(options: [.tanpura, .theka, .voice], chosen: session.page, width: 150, name: name) { session.openTanpura($0) }
-                .padding(.top, 28)
+            Choices(options: [.tanpura, .theka, .voice], chosen: session.page, width: Device.isPhone ? 113 : 150, name: name) { session.openTanpura($0) }
+                .padding(.top, Device.isPhone ? 12 : 28)
             Group {
                 switch session.page {
                 case .theka: ThekaView(taal: RiyazSession.taal, matra: session.playback.current?.cell)
@@ -34,7 +34,7 @@ private struct StringsView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let spacing: CGFloat = 110
+    private static let spacing: CGFloat = Device.isPhone ? 80 : 110
 
     var body: some View {
         let isOn = tuner.droneOn
@@ -68,7 +68,7 @@ private struct StringsView: View {
                 Text(error).font(Theme.ui(.body)).foregroundStyle(Theme.accent)
             }
         }
-        .padding(.horizontal, 48)
+        .padding(.horizontal, Theme.margin)
         .padding(.vertical, 28)
     }
 }

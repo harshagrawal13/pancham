@@ -8,19 +8,7 @@ cd "$(dirname "$0")/.."
 data="$HOME/Library/Application Support/Pancham Dev"
 scripts/dev reset
 scripts/dev start
-python3 -I - "$data/session.json" <<'PY'
-import datetime, json, sys, urllib.request
-
-req = urllib.request.Request("http://127.0.0.1:18005/auth/v1/verify", headers={"Content-Type": "application/json"},
-                             data=json.dumps({"email": "me@pancham.test", "token": "123456"}).encode())
-with urllib.request.urlopen(req, timeout=10) as r:
-    s = json.loads(r.read())
-expires = datetime.datetime.fromtimestamp(s["expires_at"], datetime.timezone.utc)
-with open(sys.argv[1], "w") as f:
-    json.dump({"account": {"id": s["user"]["id"], "email": s["user"]["email"], "isAdmin": s["user"]["admin"]},
-               "accessToken": s["access_token"], "refreshToken": s["refresh_token"],
-               "expiresAt": expires.strftime("%Y-%m-%dT%H:%M:%SZ")}, f)
-PY
+python3 -I scripts/dev_session "$data/session.json"
 open "$HOME/Applications/Pancham Dev.app"
 for _ in $(seq 60); do
   if [ "$(find "$data/accounts" -path '*/library/*.pancham' 2>/dev/null | wc -l)" -eq 2 ]; then

@@ -280,7 +280,7 @@ final class SyncEngine {
             for e in state.entries.values where e.path == rel || e.path.hasPrefix(prefix) {
                 stashedForDelete[e.docID] = nil
                 // Only unsynced edits travel with the delete: sending an unchanged old copy would bury a
-                // newer version saved on another Mac.
+                // newer version saved on another device.
                 if let data = try? Data(contentsOf: storage.url(forRelative: e.path)),
                    !e.isSynced(data, hash: AccountStorage.canonicalHash(data)) {
                     stashedForDelete[e.docID] = data
@@ -677,7 +677,7 @@ final class SyncEngine {
             if !sameFile { try? FileManager.default.removeItem(at: oldURL) }
             if oldURL.path != wantedURL.path { touched.append(oldURL) }
         } catch {
-            problems[key] = "“\(doc.name)” couldn't be saved to this Mac: \(error.localizedDescription)"
+            problems[key] = "“\(doc.name)” couldn't be saved to this \(Device.name): \(error.localizedDescription)"
             return false
         }
         claimedLowercased.remove(e.path.lowercased())
@@ -715,7 +715,7 @@ final class SyncEngine {
         do {
             try storage.write(remoteData, to: destURL)
         } catch {
-            problems[doc.id.uuidString] = "“\(doc.name)” couldn't be saved to this Mac: \(error.localizedDescription)"
+            problems[doc.id.uuidString] = "“\(doc.name)” couldn't be saved to this \(Device.name): \(error.localizedDescription)"
             return false
         }
         track(doc, at: destURL, hash: remoteHash, claimedLowercased: &claimedLowercased)

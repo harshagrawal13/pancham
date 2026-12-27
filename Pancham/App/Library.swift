@@ -335,7 +335,11 @@ final class Library {
         let target = url.standardizedFileURL
         onEvent?(.willDelete(target))
         do {
+            #if os(iOS)
+            try FileManager.default.removeItem(at: target)      // there is no Trash; the server keeps every version
+            #else
             try FileManager.default.trashItem(at: target, resultingItemURL: nil)
+            #endif
             onEvent?(.deleted(target))
             reload()
             return true

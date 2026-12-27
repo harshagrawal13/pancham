@@ -42,7 +42,7 @@ private struct AlankarStage: View {
                 if let countdown {
                     WaitView(count: 3, filled: 3 - countdown, text: "Get ready", next: pass)
                 } else if let beat, beat >= pass.sung {
-                    WaitView(count: pass.rests, filled: beat - pass.sung, text: rest(after: pass), next: next(after: pass))
+                    WaitView(count: pass.rests, filled: beat - pass.sung, text: pass.restText, next: pass.next)
                 } else if let phrase, let beat {
                     PhraseView(pass: pass, phrase: phrase.index, note: beat - phrase.start, marks: marks)
                 } else {
@@ -73,19 +73,6 @@ private struct AlankarStage: View {
         }
         .multilineTextAlignment(.center)
     }
-
-    /// Nil after the last alankar, where the session ends.
-    private func next(after pass: AlankarPass) -> AlankarPass? {
-        AlankarSession.passes.first { $0.start > pass.start }
-    }
-
-    private func rest(after pass: AlankarPass) -> String {
-        guard let next = next(after: pass) else { return "That was the last one" }
-        if next.alankar != pass.alankar { return "Then alankar \(next.alankar + 1)" }
-        if next.voice != pass.voice { return "Then the same in aakar" }
-        if next.direction != pass.direction { return "Then the avroh" }
-        return "Then"
-    }
 }
 
 private extension AlankarPass {
@@ -98,19 +85,6 @@ private extension AlankarPass {
             start += phrase.count
         }
         return nil
-    }
-}
-
-/// How high a note stands on the stage: steps above Sa. Nil holds the note before it.
-private func height(of note: String) -> Int? {
-    [".N", "S", "R", "G", "M", "P", "D", "N", "^S", "^R"].firstIndex(of: note).map { $0 - 1 }
-}
-
-private func heights(of phrase: [String]) -> [Int] {
-    var last = 0
-    return phrase.map { note in
-        last = height(of: note) ?? last
-        return last
     }
 }
 
@@ -155,7 +129,7 @@ private struct PhraseView: View {
             ZStack {
                 if points.indices.contains(note) {
                     Circle()
-                        .fill(marks[sounding].map { color($0).opacity(0.24) } ?? Theme.disc)
+                        .fill(marks[sounding].map { $0.color.opacity(0.24) } ?? Theme.disc)
                         .frame(width: isAakar ? 26 : size * 1.55, height: isAakar ? 26 : size * 1.55)
                         .position(points[note])
                         .animation(.easeOut(duration: 0.07), value: points[note])
@@ -167,14 +141,14 @@ private struct PhraseView: View {
                     ForEach(points.indices, id: \.self) { i in
                         let mark = marks[start + i]
                         dot(mark).position(points[i])
-                        name(notes[i], mark.map(color) ?? (i == note ? Theme.ink : Theme.soft), step).position(x: points[i].x, y: points[i].y + 34)
-                        arrow(mark, 15).position(x: points[i].x, y: points[i].y - 24)
+                        name(notes[i], mark?.color ?? (i == note ? Theme.ink : Theme.soft), step).position(x: points[i].x, y: points[i].y + 34)
+                        MarkArrow(mark: mark, size: 15).position(x: points[i].x, y: points[i].y - 24)
                     }
                     ForEach(behind.indices, id: \.self) { i in
                         let mark = marks[start - before.count + i]
                         dot(mark).opacity(mark == nil ? 0.35 : 1).position(behind[i])
-                        name(before[i], mark.map(color) ?? Theme.faded, step).position(x: behind[i].x, y: behind[i].y + 34)
-                        arrow(mark, 15).position(x: behind[i].x, y: behind[i].y - 24)
+                        name(before[i], mark?.color ?? Theme.faded, step).position(x: behind[i].x, y: behind[i].y + 34)
+                        MarkArrow(mark: mark, size: 15).position(x: behind[i].x, y: behind[i].y - 24)
                     }
                     ForEach(ahead.indices, id: \.self) { i in
                         name(coming[i], Theme.faded, step).position(x: ahead[i].x, y: ahead[i].y + 34)
@@ -186,14 +160,14 @@ private struct PhraseView: View {
                 } else {
                     ForEach(notes.indices, id: \.self) { i in
                         let mark = marks[start + i]
-                        swara(notes[i], size, mark.map(color) ?? Theme.ink).position(points[i])
+                        swara(notes[i], size, mark?.color ?? Theme.ink).position(points[i])
                         // Clear of the disc, and of the matras above a small swara.
-                        arrow(mark, 18).position(x: points[i].x, y: points[i].y - size * 0.75 - 15)
+                        MarkArrow(mark: mark, size: 18).position(x: points[i].x, y: points[i].y - size * 0.75 - 15)
                     }
                     ForEach(before.indices, id: \.self) { i in
                         let mark = marks[start - before.count + i]
-                        swara(before[i], size * 0.8, mark.map(color) ?? Theme.soft.opacity(0.35)).position(behind[i])
-                        arrow(mark, 18).position(x: behind[i].x, y: behind[i].y - size * 0.8)
+                        swara(before[i], size * 0.8, mark?.color ?? Theme.soft.opacity(0.35)).position(behind[i])
+                        MarkArrow(mark: mark, size: 18).position(x: behind[i].x, y: behind[i].y - size * 0.8)
                     }
                     ForEach(coming.indices, id: \.self) { swara(coming[$0], size * 0.8, Theme.soft.opacity(0.35)).position(ahead[$0]) }
                 }
@@ -203,10 +177,8 @@ private struct PhraseView: View {
         .accessibilityLabel(pass.phrases[phrase].joined(separator: " "))
     }
 
-    private func color(_ mark: LiveMark) -> Color { mark == .inTune ? Theme.good : Theme.bad }
-
     private func dot(_ mark: LiveMark?) -> some View {
-        Circle().fill(mark.map(color) ?? Theme.soft).frame(width: mark == nil ? 7 : 11, height: mark == nil ? 7 : 11)
+        Circle().fill(mark?.color ?? Theme.soft).frame(width: mark == nil ? 7 : 11, height: mark == nil ? 7 : 11)
     }
 
     /// Small enough for its column: aakar is read from the line.
@@ -214,93 +186,11 @@ private struct PhraseView: View {
         swara(note, min(26, step * 0.45), color)
     }
 
-    /// Which way to go for a note that was off.
-    @ViewBuilder
-    private func arrow(_ mark: LiveMark?, _ size: CGFloat) -> some View {
-        switch mark {
-        case .low: symbol("arrow.up", size)
-        case .high: symbol("arrow.down", size)
-        case .missed: symbol("xmark", size)
-        case .inTune, nil: EmptyView()
-        }
-    }
-
-    private func symbol(_ name: String, _ size: CGFloat) -> some View {
-        Image(systemName: name).font(.system(size: size, weight: .semibold)).foregroundStyle(Theme.bad)
-    }
-
     @ViewBuilder
     private func swara(_ note: String, _ size: CGFloat, _ color: Color) -> some View {
         if let token = SwaraParser.parseToken(Substring(note)) {
             SwaraView(token: token, fontSize: size, color: color)
         }
-    }
-}
-
-/// A smooth line through the notes, level as it leaves one and as it reaches the next.
-private struct Glide: Shape {
-    let points: [CGPoint]
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        guard let first = points.first else { return path }
-        path.move(to: first)
-        for (from, to) in zip(points, points.dropFirst()) {
-            let middle = (from.x + to.x) / 2
-            path.addCurve(to: to, control1: CGPoint(x: middle, y: from.y), control2: CGPoint(x: middle, y: to.y))
-        }
-        return path
-    }
-}
-
-/// The beats before the next thing to sing, and how that begins.
-private struct WaitView: View {
-    let count: Int
-    /// The beats gone by before this one.
-    let filled: Int
-    let text: String
-    let next: AlankarPass?
-
-    var body: some View {
-        VStack(spacing: 32) {
-            HStack(spacing: 26) {
-                ForEach(0..<count, id: \.self) { beat in
-                    Circle()
-                        .fill(beat <= filled ? Theme.accent : .clear)
-                        .strokeBorder(beat <= filled ? Theme.accent : Theme.soft, lineWidth: 1.5)
-                        .frame(width: 18, height: 18)
-                }
-            }
-            HStack(spacing: 18) {
-                Text(text).font(Theme.serif(.heading)).foregroundStyle(Theme.soft)
-                if let notes = next?.phrases.first?.prefix(8) {
-                    ForEach(Array(notes.enumerated()), id: \.offset) { _, note in
-                        if note != "-", let token = SwaraParser.parseToken(Substring(note)) { SwaraView(token: token, fontSize: 30) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// Whether the singer is being heard at all, so that a note without a colour isn't taken for a verdict.
-private struct HearingLine: View {
-    let marks: LiveMarks
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Circle()
-                .fill(marks.isHearing ? Theme.good : .clear)
-                .strokeBorder(marks.isHearing ? Theme.good : Theme.soft, lineWidth: 1.5)
-                .frame(width: 9, height: 9)
-            Text(marks.isDeaf ? "I can't hear you clearly. Come closer to the Mac, or turn the sitar down."
-                 : marks.isHearing ? "Hearing you. Green is in tune, an arrow shows which way to go."
-                 : "Listening. The colours start after a few seconds.")
-                .font(Theme.ui(.label))
-                .foregroundStyle(Theme.soft)
-        }
-        .frame(height: 32)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -330,7 +220,7 @@ private struct PhraseMap: View {
                                 let mark = marks[pass.start + start + n]
                                 let radius: CGFloat = mark == nil ? 2 : 3.5
                                 context.fill(Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius)),
-                                             with: .color(mark.map { $0 == .inTune ? Theme.good : Theme.bad } ?? color(of: p)))
+                                             with: .color(mark?.color ?? color(of: p)))
                             }
                         }
                         .frame(width: max(1, unit * CGFloat(notes.count)))

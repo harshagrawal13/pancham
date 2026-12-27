@@ -3,3 +3,7 @@
 // pancham-api.harsh-agrawal.com.
 PANCHAM_ACCESS_CLIENT_ID =
 PANCHAM_ACCESS_CLIENT_SECRET =
+
+// To put the iPhone app on a phone: the ten characters of your Apple developer team, from Xcode's
+// Settings > Accounts. A free account has one too, called the personal team.
+PANCHAM_TEAM =

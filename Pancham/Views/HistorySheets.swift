@@ -135,7 +135,7 @@ struct HistoryView: View {
                 .scrollContentBackground(.hidden)
             }
         }
-        .frame(width: 520, height: 460)
+        .sheetSize(width: 520, height: 460)
         .background(Theme.bg)
         .task {
             await loadHistory()
@@ -292,7 +292,7 @@ struct RecentlyDeletedView: View {
                 .scrollContentBackground(.hidden)
             }
         }
-        .frame(width: 520, height: 460)
+        .sheetSize(width: 520, height: 460)
         .background(Theme.bg)
         .task {
             await loadDeleted()

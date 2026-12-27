@@ -7,79 +7,143 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		00B717FBE70DDCA2123C79ED /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 86F83C8E198BCED16A661FDB /* Assets.xcassets */; };
 		00E03BEC48A950A3E2E9DA0A /* PerformanceEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBA2C2914F90A856F4429877 /* PerformanceEditorView.swift */; };
+		02599641F5BDBE018BCA4A7E /* tanpura-pa-55.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 71E4FBE835C4A61AF0086FB2 /* tanpura-pa-55.m4a */; };
 		041BDD929ED916FB493D0E0B /* SyncEngine+Actions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 503FFDE9887F1D1D90F2A92B /* SyncEngine+Actions.swift */; };
+		0447031C5A564940B398A4F5 /* PlaybackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09044E1AA4DCB3A8F05403A9 /* PlaybackEngine.swift */; };
 		049087B6913A67B2F9809B07 /* PracticeLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EB41FA8D98EDD74AA7BA257 /* PracticeLog.swift */; };
+		05FB715D8E538B3862CDBD9B /* past_sessions.py in Resources */ = {isa = PBXBuildFile; fileRef = 7FCD6F6943398126783C5294 /* past_sessions.py */; };
+		08ED0BFB5E68A3142106C9C1 /* PhoneTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2301B9FCF291BED358C644DA /* PhoneTable.swift */; };
+		0B747C436D985B06CF63F295 /* SyncEngine+Actions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 503FFDE9887F1D1D90F2A92B /* SyncEngine+Actions.swift */; };
 		0C8D26F0E64FA0A1C6E89DFC /* PanchamApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0361C25F57AA062E3D16EECD /* PanchamApp.swift */; };
+		0CA00E27A2D7326E04EF31CC /* Theka.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56BBCA391BB26CF3A46761DB /* Theka.swift */; };
 		0E8DD5893DFD3C5D73551088 /* Alankar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 534761CF484CBF7B6C7DAE67 /* Alankar.swift */; };
 		0F7C84E0361CB97B52880499 /* PracticeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA6B4834EDF03B41326AE4B2 /* PracticeView.swift */; };
+		113C0569928AFCC961B463A2 /* tabla.sf2 in Resources */ = {isa = PBXBuildFile; fileRef = DAFB46DA9CB1641F3498029F /* tabla.sf2 */; };
+		12BDB7F16B7659E4D50BCCBC /* tanpura-ma-55.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 0249822605C112B306F45F69 /* tanpura-ma-55.m4a */; };
 		133CC05209F55B340C53B7C8 /* TablaTheka.swift in Sources */ = {isa = PBXBuildFile; fileRef = C88E7061112B4C6A4636A84A /* TablaTheka.swift */; };
+		143E7FEDA119E443C55A8421 /* TablaTheka.swift in Sources */ = {isa = PBXBuildFile; fileRef = C88E7061112B4C6A4636A84A /* TablaTheka.swift */; };
+		14A5864ECC714D1638B93179 /* Breakdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A770C26E535F4C72EAE0299 /* Breakdown.swift */; };
 		1603CF1F3E61D85D5B611892 /* SwaraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64B8A9D06674EFCA64CBF9C4 /* SwaraView.swift */; };
 		16EBCEEBC378A77F375486E2 /* SoundBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A144060F308DE983ED6D82A /* SoundBar.swift */; };
 		16FBEA6252D65714C572445D /* TablaThekaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC6043AF7AB27485FABDD0B7 /* TablaThekaTests.swift */; };
 		170FCE84B69AC517D5D623CB /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = 5589A9D734A057EAAF4D63B5 /* Fonts */; };
 		194154E587E29362969BA660 /* LiveJudge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 461CFA414F8C7B8B9A182F38 /* LiveJudge.swift */; };
+		1A7F23FBA85330AAA3CB4437 /* StageRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 202F72341EEDEF415DF06E89 /* StageRow.swift */; };
+		1CC99F7CF20E56A70B9E5F34 /* Composition.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8C55FF8295E7B84C55136E2 /* Composition.swift */; };
 		1DC8BFB9B3722124E19FA3EA /* Composition.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8C55FF8295E7B84C55136E2 /* Composition.swift */; };
+		1DFBB9867652C0F1031BF09D /* Device.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0E44E82BC5C6CE08AD68D0 /* Device.swift */; };
+		20CE6EFDB98DB16BD29E28BE /* tanpura-pa-49.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 05CCA1A7298ABA5CF08F0F09 /* tanpura-pa-49.m4a */; };
+		225A7EFBF157EE71D7FC271A /* SoundGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF5722A5E7B1268E78A8E65D /* SoundGuard.swift */; };
 		22BEA206CB76D93A884C3B9A /* Theka.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56BBCA391BB26CF3A46761DB /* Theka.swift */; };
 		2319E9F5D5383F14FCDB0AD3 /* EventCursorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE42A5D92C028F04D4D57CC /* EventCursorTests.swift */; };
+		243CE8EE95DBC39A0410059D /* SungNote.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8CE5291EBF84ADB0C24ED5B /* SungNote.swift */; };
+		2516D9F7C06054F2CD2D0D69 /* SyncState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AB5FD041BDC4F596B33DEA1 /* SyncState.swift */; };
+		25899DD74B997F3896514F14 /* SwaraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64B8A9D06674EFCA64CBF9C4 /* SwaraView.swift */; };
 		27A96F85C66E708B4F9DB2E7 /* tanpura-pa-55.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 71E4FBE835C4A61AF0086FB2 /* tanpura-pa-55.m4a */; };
 		2856DA1F243D1ACEB7BD5B55 /* NoteJudge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A02D0E8F3168B986F134BD9D /* NoteJudge.swift */; };
+		287041EF4D5CA2C903D2148E /* TanpuraStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7630801A1D06C5DFA9B224E4 /* TanpuraStage.swift */; };
+		28BC257DA3AAB058CCEA1826 /* PracticeLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EB41FA8D98EDD74AA7BA257 /* PracticeLog.swift */; };
 		29118E823E1EF5A82F883F98 /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BD2659571A286633F9D6307 /* SyncEngine.swift */; };
 		2E4E4436140F3FB76FA69C13 /* ServerConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEB4537B9E3ECAD1F70859E8 /* ServerConfig.swift */; };
 		2F9145FC2385A5E29E7748A6 /* SessionRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB97557CDD48705338D9F160 /* SessionRecording.swift */; };
+		30A9A896E2B0A61F1CC095E8 /* Taal.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAB0BFF3DA6BC60E3A5F4F0D /* Taal.swift */; };
 		31B0004412331C29AACC1A81 /* TanpuraTuning.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A26137B7A7D2FE7BD5AC52D /* TanpuraTuning.swift */; };
 		32008B14F2B4FBA887D72215 /* TunerEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 491EBB6D5C534DF869AA2AC6 /* TunerEngine.swift */; };
+		32231E205DFFBD1C8EDB068F /* sitar.sf2 in Resources */ = {isa = PBXBuildFile; fileRef = 0B032AE5A635ED553EF5A17B /* sitar.sf2 */; };
+		341E5E6AE70700A569B87558 /* tanpura-ni-55.m4a in Resources */ = {isa = PBXBuildFile; fileRef = D5340625EE7E017DF428F289 /* tanpura-ni-55.m4a */; };
+		34AA86BA97963D6377DA9C57 /* TestSinger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472EEC23203A48010C10016D /* TestSinger.swift */; };
 		37F73666AC1C1248634C88B0 /* TanpuraStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7630801A1D06C5DFA9B224E4 /* TanpuraStage.swift */; };
+		3B976FD5419FF44A88BBCE02 /* PlayRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4C484BAE7078F2561355EC9 /* PlayRing.swift */; };
 		3E4C186BC6498D216025BCD2 /* sitar.sf2 in Resources */ = {isa = PBXBuildFile; fileRef = 0B032AE5A635ED553EF5A17B /* sitar.sf2 */; };
-		7E1D0A5C3B9248F6A1C4D201 /* EditionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E1D0A5C3B9248F6A1C4D202 /* EditionTests.swift */; };
+		416BD59BF2FC2FDD0F46F141 /* TanpuraDrone.swift in Sources */ = {isa = PBXBuildFile; fileRef = E45F20CD9FFED9DBD2A6FCEB /* TanpuraDrone.swift */; };
+		45B8F46BDF15652C61703EBE /* LiveJudge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 461CFA414F8C7B8B9A182F38 /* LiveJudge.swift */; };
+		47C2D868F7A6B3D5868FEF83 /* Device.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0E44E82BC5C6CE08AD68D0 /* Device.swift */; };
 		49B6113BC9F355D6D1CBC704 /* GradingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11D83CC1FB56AC8435F8FC8C /* GradingTests.swift */; };
 		4BCA4D215C508C6317DFB8C5 /* tabla.sf2 in Resources */ = {isa = PBXBuildFile; fileRef = DAFB46DA9CB1641F3498029F /* tabla.sf2 */; };
 		4E0E72583AED0F2B672D1E61 /* AuthSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C677E1B8B9109EF84D53F9E /* AuthSession.swift */; };
 		4E4C3627429DAD2F7D44F9B7 /* PitchTrack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9271FEF371FC8C444689A524 /* PitchTrack.swift */; };
 		507E178ECFE2FE827DE0D47D /* SyncState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AB5FD041BDC4F596B33DEA1 /* SyncState.swift */; };
 		5450B4E73EEB643F9037C4BC /* tanpura-ma-49.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 7192FBDECBB7D015C9E05842 /* tanpura-ma-49.m4a */; };
+		5662CBE88405CBF60A0850F2 /* StageParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = EABBEFF842257E43B2C3ACDD /* StageParts.swift */; };
 		59AFD25D893414B50AAE4A2E /* SyncState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AB5FD041BDC4F596B33DEA1 /* SyncState.swift */; };
 		5CB9146EA3760DB0F2840602 /* RewriteRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01AEC69AA4F98F040F36DCA8 /* RewriteRegressionTests.swift */; };
+		5CDB1B868B944232A5D37CCF /* EventCursor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08C0572E1B45A264B02CA2F5 /* EventCursor.swift */; };
 		5CEBC7609E07DE393888D1B0 /* LibrarySidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31D4272FBF93C7341E4E0D04 /* LibrarySidebar.swift */; };
 		5DA96CF2DA1AB3B36B7F4041 /* EventCursor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08C0572E1B45A264B02CA2F5 /* EventCursor.swift */; };
 		5DCC02B8CC3CBD955CA21C7A /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ADC0513DB717581EB37954B /* Library.swift */; };
 		5E4D497C84EF06112374E350 /* SyncEngine+Actions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 503FFDE9887F1D1D90F2A92B /* SyncEngine+Actions.swift */; };
 		5E974C7ADD58B0073933010B /* TanpuraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C6E61F348F6469692CBA441 /* TanpuraView.swift */; };
+		5FA3BE78BF8EC471A9B51EAD /* PitchTrack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9271FEF371FC8C444689A524 /* PitchTrack.swift */; };
 		60D1DEFCCDA681AC200EC7DC /* NoteJudge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A02D0E8F3168B986F134BD9D /* NoteJudge.swift */; };
 		611A6CFE4D620480B4EF60E1 /* PlayerStart.m in Sources */ = {isa = PBXBuildFile; fileRef = 59ED934F3A0E8EA5844CF008 /* PlayerStart.m */; };
 		61CAEFDE905C3DC6281BE51A /* TanpuraTuning.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A26137B7A7D2FE7BD5AC52D /* TanpuraTuning.swift */; };
+		62EC1CA7338634045D8DB2AD /* PhoneMicrophone.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40BC41E564FDD79EA7EA08B /* PhoneMicrophone.swift */; };
+		63C3E3B0C08DA8B4BB516A88 /* WritingKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49721AD12F66655749954070 /* WritingKeys.swift */; };
 		6CF47AB9BBBD1C50BFD1E3CD /* LibraryWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8592AB2564FB61F28FC3014B /* LibraryWorkspace.swift */; };
 		6EB26B0A3670E3B33D1AE496 /* HistorySheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26170F64CB3E9181DAB4519C /* HistorySheets.swift */; };
+		71C3B51E2F97143C5D83197C /* PerformanceEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBA2C2914F90A856F4429877 /* PerformanceEditorView.swift */; };
+		724FF3E7E957CB83E6FCAD6C /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = 5589A9D734A057EAAF4D63B5 /* Fonts */; };
+		735E0BD72602C34A3459731C /* SoundSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A8E0CEE74C2F818C3D18E91 /* SoundSheet.swift */; };
+		7569B0038734C226664B8D47 /* PhoneTanpura.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0CB7AD3350E8245E7C7BEF /* PhoneTanpura.swift */; };
+		762AFD17037176799A4D9CF3 /* PhoneLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47909B18F5FD5EE6CA1E26FB /* PhoneLibrary.swift */; };
 		7B0054799924397B513B4D05 /* LiveMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B105BB1A46FCD614C19E593 /* LiveMark.swift */; };
+		7BF1778A01C656E972719992 /* SoundSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DE2C741B2669EB240402908 /* SoundSession.swift */; };
 		7C56A811367B13497A5EEE25 /* ModeBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0999EFE54DA3DCC9A515ACD7 /* ModeBar.swift */; };
+		7CEBBB464ECC4E9C96528432 /* Device.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0E44E82BC5C6CE08AD68D0 /* Device.swift */; };
 		7DA7B57CF6F936D0C5C603D1 /* Preferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DB497E899D624CDFB8E1AAF /* Preferences.swift */; };
 		7E0E9B7CAAF45C9270BE822A /* PlaybackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09044E1AA4DCB3A8F05403A9 /* PlaybackEngine.swift */; };
 		8011EF76228266A42D91AC9D /* SyncIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F26A18DEB9EFD85782FAB441 /* SyncIntegrationTests.swift */; };
+		80F97A60D5890867CA182751 /* BreakdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BCB04A6D0008A09981DA2E5 /* BreakdownView.swift */; };
 		819A68D292F78878ACFE6966 /* RiyazSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 329DF060031FA71238985ABB /* RiyazSession.swift */; };
 		81C3E6199A45C0420FE7E233 /* EchoCanceller.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A9B94CBC4F3EC39E1AD907E /* EchoCanceller.swift */; };
 		8210F9F70EE31D0A90834DBA /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BD2659571A286633F9D6307 /* SyncEngine.swift */; };
 		824E8DA6D206BAB0BE9B6BF2 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ADC0513DB717581EB37954B /* Library.swift */; };
 		848E1024A1AB8019B75E14D7 /* tanpura-ni-55.m4a in Resources */ = {isa = PBXBuildFile; fileRef = D5340625EE7E017DF428F289 /* tanpura-ni-55.m4a */; };
+		849D7005FD7A612F93156427 /* PracticeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA6B4834EDF03B41326AE4B2 /* PracticeView.swift */; };
 		8645B579BAD876715EE8B8AE /* TablaTheka.swift in Sources */ = {isa = PBXBuildFile; fileRef = C88E7061112B4C6A4636A84A /* TablaTheka.swift */; };
+		88A6AB1D0829103D4BC8719A /* PlayerStart.m in Sources */ = {isa = PBXBuildFile; fileRef = 59ED934F3A0E8EA5844CF008 /* PlayerStart.m */; };
 		8935F70A3DF1B252FD315AA4 /* NotationTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED663EA605C695F9EA77A43D /* NotationTable.swift */; };
 		89C76F622CBAD73B91F1BDED /* ThekaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 179F6E46E3CB7B9DA4341403 /* ThekaView.swift */; };
 		8A0D1F8F083CD474ED2B4135 /* tanpura-pa-49.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 05CCA1A7298ABA5CF08F0F09 /* tanpura-pa-49.m4a */; };
+		8A5A56797B50ACDD7535A155 /* SwaraParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FDDBD5B8DE1D48141FCD5DD /* SwaraParser.swift */; };
+		8A75900798E63B7979303E45 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FC8A0D2D47F3AE59ACA4CB /* LoginView.swift */; };
 		8ACA83E35984EB48290A2943 /* Writer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EA300C9F082016D953A2D98 /* Writer.swift */; };
+		8B03EE0352A41D99CF55B29D /* TestSinger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472EEC23203A48010C10016D /* TestSinger.swift */; };
+		8B202E519B782004414C973E /* PanchamPhoneApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78302823ACAB8BE79E0F1A9D /* PanchamPhoneApp.swift */; };
+		8CF61DDCCB5FC777726D02DD /* PanchamLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19E100E422285CF28DFC5160 /* PanchamLogo.swift */; };
+		8EB16B84EDF3AC673D98BE9A /* PlayRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4C484BAE7078F2561355EC9 /* PlayRing.swift */; };
 		8F5A4B99B4E8970EFBFE64A4 /* PracticeLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EB41FA8D98EDD74AA7BA257 /* PracticeLog.swift */; };
 		8FD3B57E772D9FE896777F5F /* TanpuraTuningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C2FB7856876776523FA983C /* TanpuraTuningTests.swift */; };
 		90BBE49BF66F257FA564CAB2 /* KeyMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 138A9CC3A493B2E3E7E37526 /* KeyMonitor.swift */; };
+		9290A25B1E931042FC81E775 /* RiyazListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E4B1C5E618840F8B0355CF9 /* RiyazListener.swift */; };
 		933EB04B137DB3ECAB7DCE9D /* WriterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F139C0421D6442561224FC4D /* WriterTests.swift */; };
 		94408A81EA0BDA80853CA867 /* EchoCanceller.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A9B94CBC4F3EC39E1AD907E /* EchoCanceller.swift */; };
+		96F603B11645AAE69EC58C14 /* TanpuraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C6E61F348F6469692CBA441 /* TanpuraView.swift */; };
 		977A81F118D1E4F1ACAC8064 /* Composition.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8C55FF8295E7B84C55136E2 /* Composition.swift */; };
+		980BA07456FC6A5393242111 /* SongList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B0E761CB8726F2E36CDB0C7 /* SongList.swift */; };
+		99C0550E2165CA934EC75749 /* NoteJudge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A02D0E8F3168B986F134BD9D /* NoteJudge.swift */; };
+		9CD59B62C121F485C86694F9 /* Preferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DB497E899D624CDFB8E1AAF /* Preferences.swift */; };
+		9CE6B7504005B226D58B1392 /* PhoneTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C55C819960122699849AF521 /* PhoneTests.swift */; };
+		9E754BE5F9651F4FAB5F700B /* tanpura-ma-49.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 7192FBDECBB7D015C9E05842 /* tanpura-ma-49.m4a */; };
 		A14CE3CDFA2056F836E022CC /* RiyazListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E4B1C5E618840F8B0355CF9 /* RiyazListener.swift */; };
 		A31D8B6EABC9A09BE60BE64C /* tanpura-ni-49.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 774F3787F7E335E1EA129022 /* tanpura-ni-49.m4a */; };
+		A3A9F3308822257C6AE7FEFA /* EditionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A2F07C3E021C5DA29E3F16 /* EditionTests.swift */; };
 		A496B14AF216CF520EA13320 /* Writer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EA300C9F082016D953A2D98 /* Writer.swift */; };
+		A6919464ECDDB9172D1F97CF /* RiyazSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 329DF060031FA71238985ABB /* RiyazSession.swift */; };
 		A7A8F081AEF0D46A9DFE04B9 /* PitchTrack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9271FEF371FC8C444689A524 /* PitchTrack.swift */; };
+		A8AA4918E0E26D7C840070E4 /* SoundSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DE2C741B2669EB240402908 /* SoundSession.swift */; };
+		A8C58B1CF1202901E078CF64 /* ModeBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0999EFE54DA3DCC9A515ACD7 /* ModeBar.swift */; };
 		AA60B142A7D78EC47BFA6D00 /* Taal.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAB0BFF3DA6BC60E3A5F4F0D /* Taal.swift */; };
 		AC0E160211C51E2B583F572D /* PanchamAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A7485A7EEE217AAF2D64E56 /* PanchamAPI.swift */; };
 		AD298FDB41420BDFAA40A29E /* PanchamAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A7485A7EEE217AAF2D64E56 /* PanchamAPI.swift */; };
+		B0459CB9D06E8B2B707159CE /* PhoneRiyaz.swift in Sources */ = {isa = PBXBuildFile; fileRef = D91B195D62DFD8A42262C530 /* PhoneRiyaz.swift */; };
 		B2648F380C008382A4BC04DA /* EventCursor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08C0572E1B45A264B02CA2F5 /* EventCursor.swift */; };
+		B3C3DE6FC4D978DF3EA0F9C8 /* HistorySheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26170F64CB3E9181DAB4519C /* HistorySheets.swift */; };
 		B484E780ED0D086221CE41DB /* PastSessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A82212AE2CC5AAE66CC9FB0 /* PastSessions.swift */; };
+		B4CBB2B88678541E9C65EA90 /* PhoneMicrophone.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40BC41E564FDD79EA7EA08B /* PhoneMicrophone.swift */; };
+		B5D23774D1427342D6D03F80 /* SongDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B014C89AA9786FC86B66A5B /* SongDetails.swift */; };
 		B6B537BF2DA32F72F5E32123 /* LiveMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B105BB1A46FCD614C19E593 /* LiveMark.swift */; };
 		B6CC6314BE0CBB6BCF46B0F3 /* SwaraParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FDDBD5B8DE1D48141FCD5DD /* SwaraParser.swift */; };
 		B750C4142CB20D51F6FEE521 /* Breakdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A770C26E535F4C72EAE0299 /* Breakdown.swift */; };
@@ -87,29 +151,61 @@
 		BB32EC04A208616DACEC23C8 /* SungNote.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8CE5291EBF84ADB0C24ED5B /* SungNote.swift */; };
 		BC09B2F4B50B35A81A6AEFCC /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 643BF03D9A3D6D6855AF3333 /* Assets.xcassets */; };
 		BCE395CD3C747F934E279344 /* SungNote.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8CE5291EBF84ADB0C24ED5B /* SungNote.swift */; };
+		BD3573F188D7904EC841143F /* EchoCanceller.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A9B94CBC4F3EC39E1AD907E /* EchoCanceller.swift */; };
+		C28F2F9933F0D5FDF5327199 /* LiveMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B105BB1A46FCD614C19E593 /* LiveMark.swift */; };
 		C43E0E7E62F712DB3450A252 /* AlankarList.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2840B8A8514976FD294AF15 /* AlankarList.swift */; };
 		C5DC47FF16C19A69C87C6050 /* SwaraParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FDDBD5B8DE1D48141FCD5DD /* SwaraParser.swift */; };
 		C69596D7C23D8A590D3EA192 /* WorkspaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7CB7CD712C5CD7DFF4890EF /* WorkspaceTests.swift */; };
 		C6B965966DF247B822E6B0AF /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EA7203A312C5EA5150CBEFF /* RootView.swift */; };
+		C764A654F0714881595C511A /* LibraryWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8592AB2564FB61F28FC3014B /* LibraryWorkspace.swift */; };
+		C8764411F825BA113DBC6144 /* StageRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 202F72341EEDEF415DF06E89 /* StageRow.swift */; };
 		C97E83C50FFB187FE469AEC4 /* RiyazStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF4F2914493C94E56498CA5C /* RiyazStage.swift */; };
 		CC0B1CFFD26C2906C651B079 /* BreakdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BCB04A6D0008A09981DA2E5 /* BreakdownView.swift */; };
 		CC56CB93414F962A893ACCE8 /* SongPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9221A6CF3F8436F15B694818 /* SongPage.swift */; };
+		CDC655BD41C7B8387AF46D92 /* tanpura-ni-49.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 774F3787F7E335E1EA129022 /* tanpura-ni-49.m4a */; };
+		CF3B2C6D0C58F18D31F4A6CB /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BD2659571A286633F9D6307 /* SyncEngine.swift */; };
+		D1922F624C680DC2C87B4EC5 /* SongView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6EFA9B386B0DEFAE1F22109 /* SongView.swift */; };
 		D1B2B80495445E09BC6F4FE0 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 006C821A3F16274366F3E9F1 /* Theme.swift */; };
 		D32112F3FB35C6077E11C43C /* TanpuraDrone.swift in Sources */ = {isa = PBXBuildFile; fileRef = E45F20CD9FFED9DBD2A6FCEB /* TanpuraDrone.swift */; };
+		D5FCCB7FDB484057918521A1 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 006C821A3F16274366F3E9F1 /* Theme.swift */; };
+		D65272FA7D7E0A20041EBA14 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ADC0513DB717581EB37954B /* Library.swift */; };
+		D7ED812F14315BD26925B34E /* Dock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6267D868B0828D05791E9D24 /* Dock.swift */; };
 		D93DB0791D61579D73FAE77E /* LiveJudge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 461CFA414F8C7B8B9A182F38 /* LiveJudge.swift */; };
 		DA2BFC6C65D9384CE60E23A4 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FC8A0D2D47F3AE59ACA4CB /* LoginView.swift */; };
+		DADB9775A021CAE8060DF2A0 /* Alankar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 534761CF484CBF7B6C7DAE67 /* Alankar.swift */; };
 		DC949112DBD1A83FC8FEC6EE /* LibraryWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8592AB2564FB61F28FC3014B /* LibraryWorkspace.swift */; };
+		DCCA8D71F51AC74E8CD36C52 /* SessionRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB97557CDD48705338D9F160 /* SessionRecording.swift */; };
 		DDA048465968DB8851BA3034 /* Breakdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A770C26E535F4C72EAE0299 /* Breakdown.swift */; };
+		DDCEF9316629E9F44B8CF49A /* StageParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = EABBEFF842257E43B2C3ACDD /* StageParts.swift */; };
 		E07A5788392DB67DF4C32514 /* PanchamLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19E100E422285CF28DFC5160 /* PanchamLogo.swift */; };
 		E327EC2CBD6357FD6992907C /* AlankarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C3F4914F472C3D8BDE6CC91 /* AlankarTests.swift */; };
+		EA45BCB0928F9C3EAAEF1D36 /* PanchamAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A7485A7EEE217AAF2D64E56 /* PanchamAPI.swift */; };
+		EAF4722E2293F29F6BCEE66D /* AuthSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C677E1B8B9109EF84D53F9E /* AuthSession.swift */; };
 		ECA8C741A539F13A75940F20 /* Alankar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 534761CF484CBF7B6C7DAE67 /* Alankar.swift */; };
 		ECB20A3EE2A5628B7C760050 /* Preferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DB497E899D624CDFB8E1AAF /* Preferences.swift */; };
+		ECDA19A2D0DFBE5E2540B399 /* TunerEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 491EBB6D5C534DF869AA2AC6 /* TunerEngine.swift */; };
 		F24EF82D7DC25CFD21220994 /* tanpura-ma-55.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 0249822605C112B306F45F69 /* tanpura-ma-55.m4a */; };
+		F4820CE618DA4512E7B9C3A0 /* ThekaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 179F6E46E3CB7B9DA4341403 /* ThekaView.swift */; };
+		F57B7B490A8B785F0B2001B8 /* Writer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EA300C9F082016D953A2D98 /* Writer.swift */; };
 		F74291D7D83DC5B8393E9BD7 /* SessionRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB97557CDD48705338D9F160 /* SessionRecording.swift */; };
+		F76D5125471F54C1E1AF6200 /* PhoneStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1791639AB0C10C1998B2B95F /* PhoneStage.swift */; };
+		F82D2B60ECABC943B81C039B /* StageRowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EC31C4397043E2CC88898EF /* StageRowTests.swift */; };
+		F8931F8434B4CEFC6871D0BB /* ServerConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEB4537B9E3ECAD1F70859E8 /* ServerConfig.swift */; };
 		FA61026227AE05E0D43E698A /* PracticeLogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABC465B36381DA5167856EA5 /* PracticeLogTests.swift */; };
 		FB8006DA796F20F4A58109A6 /* Taal.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAB0BFF3DA6BC60E3A5F4F0D /* Taal.swift */; };
+		FBB8D15C1EBD2888ECD8CE12 /* TanpuraTuning.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A26137B7A7D2FE7BD5AC52D /* TanpuraTuning.swift */; };
 		FF8A33D681DB1D5D0FD9F496 /* ServerConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEB4537B9E3ECAD1F70859E8 /* ServerConfig.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		E5159E5FFFF17CB11708BFA7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A095FF1C66D4BE4439770E1C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DAA526CFAA3BC251329A8DAC;
+			remoteInfo = PanchamPhone;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		006C821A3F16274366F3E9F1 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
@@ -125,13 +221,17 @@
 		0B032AE5A635ED553EF5A17B /* sitar.sf2 */ = {isa = PBXFileReference; path = sitar.sf2; sourceTree = "<group>"; };
 		0C3F4914F472C3D8BDE6CC91 /* AlankarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlankarTests.swift; sourceTree = "<group>"; };
 		0EA7203A312C5EA5150CBEFF /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
-		7E1D0A5C3B9248F6A1C4D202 /* EditionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditionTests.swift; sourceTree = "<group>"; };
 		11D83CC1FB56AC8435F8FC8C /* GradingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GradingTests.swift; sourceTree = "<group>"; };
 		138A9CC3A493B2E3E7E37526 /* KeyMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyMonitor.swift; sourceTree = "<group>"; };
+		1791639AB0C10C1998B2B95F /* PhoneStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneStage.swift; sourceTree = "<group>"; };
 		179F6E46E3CB7B9DA4341403 /* ThekaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThekaView.swift; sourceTree = "<group>"; };
 		19E100E422285CF28DFC5160 /* PanchamLogo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanchamLogo.swift; sourceTree = "<group>"; };
 		1A770C26E535F4C72EAE0299 /* Breakdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Breakdown.swift; sourceTree = "<group>"; };
+		1A8E0CEE74C2F818C3D18E91 /* SoundSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundSheet.swift; sourceTree = "<group>"; };
+		1B0E44E82BC5C6CE08AD68D0 /* Device.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Device.swift; sourceTree = "<group>"; };
 		1C6E61F348F6469692CBA441 /* TanpuraView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TanpuraView.swift; sourceTree = "<group>"; };
+		202F72341EEDEF415DF06E89 /* StageRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageRow.swift; sourceTree = "<group>"; };
+		2301B9FCF291BED358C644DA /* PhoneTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneTable.swift; sourceTree = "<group>"; };
 		242715F6824A883FDEDF2F3B /* Pancham.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Pancham.entitlements; sourceTree = "<group>"; };
 		26170F64CB3E9181DAB4519C /* HistorySheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistorySheets.swift; sourceTree = "<group>"; };
 		2B105BB1A46FCD614C19E593 /* LiveMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveMark.swift; sourceTree = "<group>"; };
@@ -141,54 +241,77 @@
 		31D4272FBF93C7341E4E0D04 /* LibrarySidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySidebar.swift; sourceTree = "<group>"; };
 		329DF060031FA71238985ABB /* RiyazSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiyazSession.swift; sourceTree = "<group>"; };
 		461CFA414F8C7B8B9A182F38 /* LiveJudge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveJudge.swift; sourceTree = "<group>"; };
+		472EEC23203A48010C10016D /* TestSinger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestSinger.swift; sourceTree = "<group>"; };
+		47909B18F5FD5EE6CA1E26FB /* PhoneLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLibrary.swift; sourceTree = "<group>"; };
 		491EBB6D5C534DF869AA2AC6 /* TunerEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunerEngine.swift; sourceTree = "<group>"; };
+		49721AD12F66655749954070 /* WritingKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WritingKeys.swift; sourceTree = "<group>"; };
 		4AB5FD041BDC4F596B33DEA1 /* SyncState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncState.swift; sourceTree = "<group>"; };
 		4BC414EB028768B79584581F /* Pancham.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Pancham.xcconfig; sourceTree = "<group>"; };
+		4EC31C4397043E2CC88898EF /* StageRowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageRowTests.swift; sourceTree = "<group>"; };
 		4FDDBD5B8DE1D48141FCD5DD /* SwaraParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwaraParser.swift; sourceTree = "<group>"; };
 		503FFDE9887F1D1D90F2A92B /* SyncEngine+Actions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SyncEngine+Actions.swift"; sourceTree = "<group>"; };
 		534761CF484CBF7B6C7DAE67 /* Alankar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Alankar.swift; sourceTree = "<group>"; };
 		5589A9D734A057EAAF4D63B5 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Fonts; path = Pancham/Resources/Fonts; sourceTree = SOURCE_ROOT; };
 		56BBCA391BB26CF3A46761DB /* Theka.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theka.swift; sourceTree = "<group>"; };
+		57259FB1A91A8CEE8DBD5D31 /* PanchamPhoneUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PanchamPhoneUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		59ED934F3A0E8EA5844CF008 /* PlayerStart.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PlayerStart.m; sourceTree = "<group>"; };
 		5A26137B7A7D2FE7BD5AC52D /* TanpuraTuning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TanpuraTuning.swift; sourceTree = "<group>"; };
+		6267D868B0828D05791E9D24 /* Dock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dock.swift; sourceTree = "<group>"; };
 		643BF03D9A3D6D6855AF3333 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		64B8A9D06674EFCA64CBF9C4 /* SwaraView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwaraView.swift; sourceTree = "<group>"; };
 		6DB497E899D624CDFB8E1AAF /* Preferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Preferences.swift; sourceTree = "<group>"; };
+		6DE2C741B2669EB240402908 /* SoundSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundSession.swift; sourceTree = "<group>"; };
 		7192FBDECBB7D015C9E05842 /* tanpura-ma-49.m4a */ = {isa = PBXFileReference; path = "tanpura-ma-49.m4a"; sourceTree = "<group>"; };
 		71E4FBE835C4A61AF0086FB2 /* tanpura-pa-55.m4a */ = {isa = PBXFileReference; path = "tanpura-pa-55.m4a"; sourceTree = "<group>"; };
 		7630801A1D06C5DFA9B224E4 /* TanpuraStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TanpuraStage.swift; sourceTree = "<group>"; };
 		774F3787F7E335E1EA129022 /* tanpura-ni-49.m4a */ = {isa = PBXFileReference; path = "tanpura-ni-49.m4a"; sourceTree = "<group>"; };
+		78302823ACAB8BE79E0F1A9D /* PanchamPhoneApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanchamPhoneApp.swift; sourceTree = "<group>"; };
+		7A0CB7AD3350E8245E7C7BEF /* PhoneTanpura.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneTanpura.swift; sourceTree = "<group>"; };
 		7A82212AE2CC5AAE66CC9FB0 /* PastSessions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PastSessions.swift; sourceTree = "<group>"; };
 		7ADC0513DB717581EB37954B /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
+		7B0E761CB8726F2E36CDB0C7 /* SongList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongList.swift; sourceTree = "<group>"; };
 		7BD2659571A286633F9D6307 /* SyncEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncEngine.swift; sourceTree = "<group>"; };
 		7C2FB7856876776523FA983C /* TanpuraTuningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TanpuraTuningTests.swift; sourceTree = "<group>"; };
 		7CE42A5D92C028F04D4D57CC /* EventCursorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventCursorTests.swift; sourceTree = "<group>"; };
+		7FCD6F6943398126783C5294 /* past_sessions.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = past_sessions.py; sourceTree = "<group>"; };
 		8592AB2564FB61F28FC3014B /* LibraryWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryWorkspace.swift; sourceTree = "<group>"; };
+		86F83C8E198BCED16A661FDB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		8A9B94CBC4F3EC39E1AD907E /* EchoCanceller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EchoCanceller.swift; sourceTree = "<group>"; };
+		8B014C89AA9786FC86B66A5B /* SongDetails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongDetails.swift; sourceTree = "<group>"; };
 		8EB41FA8D98EDD74AA7BA257 /* PracticeLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PracticeLog.swift; sourceTree = "<group>"; };
 		9221A6CF3F8436F15B694818 /* SongPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongPage.swift; sourceTree = "<group>"; };
 		9271FEF371FC8C444689A524 /* PitchTrack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PitchTrack.swift; sourceTree = "<group>"; };
 		9BCB04A6D0008A09981DA2E5 /* BreakdownView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakdownView.swift; sourceTree = "<group>"; };
 		A02D0E8F3168B986F134BD9D /* NoteJudge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteJudge.swift; sourceTree = "<group>"; };
 		A461BBD27B99C7A054D22B2F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		A6EFA9B386B0DEFAE1F22109 /* SongView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongView.swift; sourceTree = "<group>"; };
+		A874CA24C1DF98D2D96B8A90 /* PanchamPhone.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PanchamPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A8C55FF8295E7B84C55136E2 /* Composition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Composition.swift; sourceTree = "<group>"; };
 		ABC465B36381DA5167856EA5 /* PracticeLogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PracticeLogTests.swift; sourceTree = "<group>"; };
 		AC6043AF7AB27485FABDD0B7 /* TablaThekaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TablaThekaTests.swift; sourceTree = "<group>"; };
 		AF4F2914493C94E56498CA5C /* RiyazStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiyazStage.swift; sourceTree = "<group>"; };
+		B40BC41E564FDD79EA7EA08B /* PhoneMicrophone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneMicrophone.swift; sourceTree = "<group>"; };
 		B88263098E4C8DA709190A58 /* PanchamTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PanchamTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		BF5722A5E7B1268E78A8E65D /* SoundGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundGuard.swift; sourceTree = "<group>"; };
+		C2A2F07C3E021C5DA29E3F16 /* EditionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditionTests.swift; sourceTree = "<group>"; };
+		C4C484BAE7078F2561355EC9 /* PlayRing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayRing.swift; sourceTree = "<group>"; };
+		C55C819960122699849AF521 /* PhoneTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneTests.swift; sourceTree = "<group>"; };
 		C88E7061112B4C6A4636A84A /* TablaTheka.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TablaTheka.swift; sourceTree = "<group>"; };
 		D0C4F279E65FC50CB1F3033E /* Pancham.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pancham.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D5340625EE7E017DF428F289 /* tanpura-ni-55.m4a */ = {isa = PBXFileReference; path = "tanpura-ni-55.m4a"; sourceTree = "<group>"; };
 		D7CB7CD712C5CD7DFF4890EF /* WorkspaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceTests.swift; sourceTree = "<group>"; };
 		D8CE5291EBF84ADB0C24ED5B /* SungNote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SungNote.swift; sourceTree = "<group>"; };
+		D91B195D62DFD8A42262C530 /* PhoneRiyaz.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneRiyaz.swift; sourceTree = "<group>"; };
 		D99F9EC2F4051BC0B622E9BD /* PlayerStart.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PlayerStart.h; sourceTree = "<group>"; };
 		DA6B4834EDF03B41326AE4B2 /* PracticeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PracticeView.swift; sourceTree = "<group>"; };
 		DAFB46DA9CB1641F3498029F /* tabla.sf2 */ = {isa = PBXFileReference; path = tabla.sf2; sourceTree = "<group>"; };
 		DB97557CDD48705338D9F160 /* SessionRecording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRecording.swift; sourceTree = "<group>"; };
+		DDFB017D26AAB37A9CB0CD5A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		DEB4537B9E3ECAD1F70859E8 /* ServerConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerConfig.swift; sourceTree = "<group>"; };
 		E0FC8A0D2D47F3AE59ACA4CB /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
 		E45F20CD9FFED9DBD2A6FCEB /* TanpuraDrone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TanpuraDrone.swift; sourceTree = "<group>"; };
 		EAB0BFF3DA6BC60E3A5F4F0D /* Taal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Taal.swift; sourceTree = "<group>"; };
+		EABBEFF842257E43B2C3ACDD /* StageParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageParts.swift; sourceTree = "<group>"; };
 		EBA2C2914F90A856F4429877 /* PerformanceEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceEditorView.swift; sourceTree = "<group>"; };
 		ED663EA605C695F9EA77A43D /* NotationTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotationTable.swift; sourceTree = "<group>"; };
 		F139C0421D6442561224FC4D /* WriterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WriterTests.swift; sourceTree = "<group>"; };
@@ -197,10 +320,21 @@
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
+		00EECA293413AFEA484FE129 /* Riyaz */ = {
+			isa = PBXGroup;
+			children = (
+				D91B195D62DFD8A42262C530 /* PhoneRiyaz.swift */,
+				1791639AB0C10C1998B2B95F /* PhoneStage.swift */,
+				202F72341EEDEF415DF06E89 /* StageRow.swift */,
+			);
+			path = Riyaz;
+			sourceTree = "<group>";
+		};
 		03531FFBFA794F72D640F653 /* Sync */ = {
 			isa = PBXGroup;
 			children = (
 				2C677E1B8B9109EF84D53F9E /* AuthSession.swift */,
+				1B0E44E82BC5C6CE08AD68D0 /* Device.swift */,
 				0A7485A7EEE217AAF2D64E56 /* PanchamAPI.swift */,
 				DEB4537B9E3ECAD1F70859E8 /* ServerConfig.swift */,
 				7BD2659571A286633F9D6307 /* SyncEngine.swift */,
@@ -208,6 +342,15 @@
 				4AB5FD041BDC4F596B33DEA1 /* SyncState.swift */,
 			);
 			path = Sync;
+			sourceTree = "<group>";
+		};
+		0FFDDCF175D8FA71F77CA014 /* PanchamPhoneUITests */ = {
+			isa = PBXGroup;
+			children = (
+				7FCD6F6943398126783C5294 /* past_sessions.py */,
+				C55C819960122699849AF521 /* PhoneTests.swift */,
+			);
+			path = PanchamPhoneUITests;
 			sourceTree = "<group>";
 		};
 		20A95123B62A29210504C995 /* Document */ = {
@@ -224,6 +367,8 @@
 			isa = PBXGroup;
 			children = (
 				D0C4F279E65FC50CB1F3033E /* Pancham.app */,
+				A874CA24C1DF98D2D96B8A90 /* PanchamPhone.app */,
+				57259FB1A91A8CEE8DBD5D31 /* PanchamPhoneUITests.xctest */,
 				B88263098E4C8DA709190A58 /* PanchamTests.xctest */,
 			);
 			name = Products;
@@ -253,6 +398,26 @@
 			path = Sounds;
 			sourceTree = "<group>";
 		};
+		5C65B3CD1A2C84533CC5DA8C /* App */ = {
+			isa = PBXGroup;
+			children = (
+				78302823ACAB8BE79E0F1A9D /* PanchamPhoneApp.swift */,
+				47909B18F5FD5EE6CA1E26FB /* PhoneLibrary.swift */,
+				BF5722A5E7B1268E78A8E65D /* SoundGuard.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		60D023D24A7F838644813F33 /* Sound */ = {
+			isa = PBXGroup;
+			children = (
+				6267D868B0828D05791E9D24 /* Dock.swift */,
+				7A0CB7AD3350E8245E7C7BEF /* PhoneTanpura.swift */,
+				1A8E0CEE74C2F818C3D18E91 /* SoundSheet.swift */,
+			);
+			path = Sound;
+			sourceTree = "<group>";
+		};
 		650A1083C5CEFF061B76ADD0 /* DSL */ = {
 			isa = PBXGroup;
 			children = (
@@ -265,11 +430,12 @@
 			isa = PBXGroup;
 			children = (
 				0C3F4914F472C3D8BDE6CC91 /* AlankarTests.swift */,
+				C2A2F07C3E021C5DA29E3F16 /* EditionTests.swift */,
 				7CE42A5D92C028F04D4D57CC /* EventCursorTests.swift */,
-				7E1D0A5C3B9248F6A1C4D202 /* EditionTests.swift */,
 				11D83CC1FB56AC8435F8FC8C /* GradingTests.swift */,
 				ABC465B36381DA5167856EA5 /* PracticeLogTests.swift */,
 				01AEC69AA4F98F040F36DCA8 /* RewriteRegressionTests.swift */,
+				4EC31C4397043E2CC88898EF /* StageRowTests.swift */,
 				F26A18DEB9EFD85782FAB441 /* SyncIntegrationTests.swift */,
 				AC6043AF7AB27485FABDD0B7 /* TablaThekaTests.swift */,
 				7C2FB7856876776523FA983C /* TanpuraTuningTests.swift */,
@@ -284,14 +450,17 @@
 			children = (
 				534761CF484CBF7B6C7DAE67 /* Alankar.swift */,
 				08C0572E1B45A264B02CA2F5 /* EventCursor.swift */,
+				B40BC41E564FDD79EA7EA08B /* PhoneMicrophone.swift */,
 				09044E1AA4DCB3A8F05403A9 /* PlaybackEngine.swift */,
 				D99F9EC2F4051BC0B622E9BD /* PlayerStart.h */,
 				59ED934F3A0E8EA5844CF008 /* PlayerStart.m */,
 				2E4B1C5E618840F8B0355CF9 /* RiyazListener.swift */,
 				329DF060031FA71238985ABB /* RiyazSession.swift */,
+				6DE2C741B2669EB240402908 /* SoundSession.swift */,
 				C88E7061112B4C6A4636A84A /* TablaTheka.swift */,
 				E45F20CD9FFED9DBD2A6FCEB /* TanpuraDrone.swift */,
 				5A26137B7A7D2FE7BD5AC52D /* TanpuraTuning.swift */,
+				472EEC23203A48010C10016D /* TestSinger.swift */,
 				56BBCA391BB26CF3A46761DB /* Theka.swift */,
 				491EBB6D5C534DF869AA2AC6 /* TunerEngine.swift */,
 			);
@@ -312,11 +481,13 @@
 				19E100E422285CF28DFC5160 /* PanchamLogo.swift */,
 				7A82212AE2CC5AAE66CC9FB0 /* PastSessions.swift */,
 				EBA2C2914F90A856F4429877 /* PerformanceEditorView.swift */,
+				C4C484BAE7078F2561355EC9 /* PlayRing.swift */,
 				DA6B4834EDF03B41326AE4B2 /* PracticeView.swift */,
 				AF4F2914493C94E56498CA5C /* RiyazStage.swift */,
 				0EA7203A312C5EA5150CBEFF /* RootView.swift */,
 				9221A6CF3F8436F15B694818 /* SongPage.swift */,
 				0A144060F308DE983ED6D82A /* SoundBar.swift */,
+				EABBEFF842257E43B2C3ACDD /* StageParts.swift */,
 				64B8A9D06674EFCA64CBF9C4 /* SwaraView.swift */,
 				7630801A1D06C5DFA9B224E4 /* TanpuraStage.swift */,
 				1C6E61F348F6469692CBA441 /* TanpuraView.swift */,
@@ -349,9 +520,23 @@
 			children = (
 				AEAA802E7F306B9974BE3AB9 /* Config */,
 				E1C2ECED0E0C4EAD08C5E9C9 /* Pancham */,
+				E00754FB6AA80DA6F8A95EAF /* PanchamPhone */,
+				0FFDDCF175D8FA71F77CA014 /* PanchamPhoneUITests */,
 				7962497E87BDE8B0808834F4 /* PanchamTests */,
 				53ABB9D6CB0D6EB114881E56 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		C381B1BF39FD5910702A45E1 /* Songs */ = {
+			isa = PBXGroup;
+			children = (
+				2301B9FCF291BED358C644DA /* PhoneTable.swift */,
+				8B014C89AA9786FC86B66A5B /* SongDetails.swift */,
+				7B0E761CB8726F2E36CDB0C7 /* SongList.swift */,
+				A6EFA9B386B0DEFAE1F22109 /* SongView.swift */,
+				49721AD12F66655749954070 /* WritingKeys.swift */,
+			);
+			path = Songs;
 			sourceTree = "<group>";
 		};
 		D5732600CFEB6914261877B8 /* Theme */ = {
@@ -376,6 +561,19 @@
 				D8CE5291EBF84ADB0C24ED5B /* SungNote.swift */,
 			);
 			path = Grading;
+			sourceTree = "<group>";
+		};
+		E00754FB6AA80DA6F8A95EAF /* PanchamPhone */ = {
+			isa = PBXGroup;
+			children = (
+				86F83C8E198BCED16A661FDB /* Assets.xcassets */,
+				DDFB017D26AAB37A9CB0CD5A /* Info.plist */,
+				5C65B3CD1A2C84533CC5DA8C /* App */,
+				00EECA293413AFEA484FE129 /* Riyaz */,
+				C381B1BF39FD5910702A45E1 /* Songs */,
+				60D023D24A7F838644813F33 /* Sound */,
+			);
+			path = PanchamPhone;
 			sourceTree = "<group>";
 		};
 		E1C2ECED0E0C4EAD08C5E9C9 /* Pancham */ = {
@@ -435,6 +633,43 @@
 			productReference = D0C4F279E65FC50CB1F3033E /* Pancham.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A0F039F244CB74D506B2078C /* PanchamPhoneUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C8B34469091082A1B65E1942 /* Build configuration list for PBXNativeTarget "PanchamPhoneUITests" */;
+			buildPhases = (
+				245E5CD2F1E1C7BB3957EFDE /* Sources */,
+				E348E291830D550FE376C71C /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				08F1F8F4D923AECCDD73A5DD /* PBXTargetDependency */,
+			);
+			name = PanchamPhoneUITests;
+			packageProductDependencies = (
+			);
+			productName = PanchamPhoneUITests;
+			productReference = 57259FB1A91A8CEE8DBD5D31 /* PanchamPhoneUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		DAA526CFAA3BC251329A8DAC /* PanchamPhone */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 061A2F715023B4192393EB3B /* Build configuration list for PBXNativeTarget "PanchamPhone" */;
+			buildPhases = (
+				DABD4D417664D4A65EE18481 /* Sources */,
+				D72C025FFBFD453FB64C9668 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PanchamPhone;
+			packageProductDependencies = (
+			);
+			productName = PanchamPhone;
+			productReference = A874CA24C1DF98D2D96B8A90 /* PanchamPhone.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -442,7 +677,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					5413866FEB610C9668835696 = {
 						DevelopmentTeam = "";
@@ -450,6 +685,15 @@
 					};
 					96B41B23FBCAB715D4E04CCD = {
 						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					A0F039F244CB74D506B2078C = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+						TestTargetID = DAA526CFAA3BC251329A8DAC;
+					};
+					DAA526CFAA3BC251329A8DAC = {
+						DevelopmentTeam = "$(PANCHAM_TEAM)";
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -470,6 +714,8 @@
 			targets = (
 				5413866FEB610C9668835696 /* PanchamTests */,
 				96B41B23FBCAB715D4E04CCD /* Pancham */,
+				DAA526CFAA3BC251329A8DAC /* PanchamPhone */,
+				A0F039F244CB74D506B2078C /* PanchamPhoneUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -492,6 +738,31 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D72C025FFBFD453FB64C9668 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				00B717FBE70DDCA2123C79ED /* Assets.xcassets in Resources */,
+				724FF3E7E957CB83E6FCAD6C /* Fonts in Resources */,
+				32231E205DFFBD1C8EDB068F /* sitar.sf2 in Resources */,
+				113C0569928AFCC961B463A2 /* tabla.sf2 in Resources */,
+				9E754BE5F9651F4FAB5F700B /* tanpura-ma-49.m4a in Resources */,
+				12BDB7F16B7659E4D50BCCBC /* tanpura-ma-55.m4a in Resources */,
+				CDC655BD41C7B8387AF46D92 /* tanpura-ni-49.m4a in Resources */,
+				341E5E6AE70700A569B87558 /* tanpura-ni-55.m4a in Resources */,
+				20CE6EFDB98DB16BD29E28BE /* tanpura-pa-49.m4a in Resources */,
+				02599641F5BDBE018BCA4A7E /* tanpura-pa-55.m4a in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E348E291830D550FE376C71C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				05FB715D8E538B3862CDBD9B /* past_sessions.py in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -505,6 +776,7 @@
 				DDA048465968DB8851BA3034 /* Breakdown.swift in Sources */,
 				CC0B1CFFD26C2906C651B079 /* BreakdownView.swift in Sources */,
 				1DC8BFB9B3722124E19FA3EA /* Composition.swift in Sources */,
+				1DFBB9867652C0F1031BF09D /* Device.swift in Sources */,
 				94408A81EA0BDA80853CA867 /* EchoCanceller.swift in Sources */,
 				5DA96CF2DA1AB3B36B7F4041 /* EventCursor.swift in Sources */,
 				6EB26B0A3670E3B33D1AE496 /* HistorySheets.swift in Sources */,
@@ -523,7 +795,9 @@
 				E07A5788392DB67DF4C32514 /* PanchamLogo.swift in Sources */,
 				B484E780ED0D086221CE41DB /* PastSessions.swift in Sources */,
 				00E03BEC48A950A3E2E9DA0A /* PerformanceEditorView.swift in Sources */,
+				B4CBB2B88678541E9C65EA90 /* PhoneMicrophone.swift in Sources */,
 				A7A8F081AEF0D46A9DFE04B9 /* PitchTrack.swift in Sources */,
+				3B976FD5419FF44A88BBCE02 /* PlayRing.swift in Sources */,
 				7E0E9B7CAAF45C9270BE822A /* PlaybackEngine.swift in Sources */,
 				611A6CFE4D620480B4EF60E1 /* PlayerStart.m in Sources */,
 				8F5A4B99B4E8970EFBFE64A4 /* PracticeLog.swift in Sources */,
@@ -537,6 +811,8 @@
 				2F9145FC2385A5E29E7748A6 /* SessionRecording.swift in Sources */,
 				CC56CB93414F962A893ACCE8 /* SongPage.swift in Sources */,
 				16EBCEEBC378A77F375486E2 /* SoundBar.swift in Sources */,
+				A8AA4918E0E26D7C840070E4 /* SoundSession.swift in Sources */,
+				DDCEF9316629E9F44B8CF49A /* StageParts.swift in Sources */,
 				BB32EC04A208616DACEC23C8 /* SungNote.swift in Sources */,
 				B6CC6314BE0CBB6BCF46B0F3 /* SwaraParser.swift in Sources */,
 				1603CF1F3E61D85D5B611892 /* SwaraView.swift in Sources */,
@@ -549,11 +825,20 @@
 				37F73666AC1C1248634C88B0 /* TanpuraStage.swift in Sources */,
 				31B0004412331C29AACC1A81 /* TanpuraTuning.swift in Sources */,
 				5E974C7ADD58B0073933010B /* TanpuraView.swift in Sources */,
+				8B03EE0352A41D99CF55B29D /* TestSinger.swift in Sources */,
 				22BEA206CB76D93A884C3B9A /* Theka.swift in Sources */,
 				89C76F622CBAD73B91F1BDED /* ThekaView.swift in Sources */,
 				D1B2B80495445E09BC6F4FE0 /* Theme.swift in Sources */,
 				32008B14F2B4FBA887D72215 /* TunerEngine.swift in Sources */,
 				8ACA83E35984EB48290A2943 /* Writer.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		245E5CD2F1E1C7BB3957EFDE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9CE6B7504005B226D58B1392 /* PhoneTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -566,10 +851,11 @@
 				4E0E72583AED0F2B672D1E61 /* AuthSession.swift in Sources */,
 				B750C4142CB20D51F6FEE521 /* Breakdown.swift in Sources */,
 				977A81F118D1E4F1ACAC8064 /* Composition.swift in Sources */,
+				47C2D868F7A6B3D5868FEF83 /* Device.swift in Sources */,
 				81C3E6199A45C0420FE7E233 /* EchoCanceller.swift in Sources */,
+				A3A9F3308822257C6AE7FEFA /* EditionTests.swift in Sources */,
 				B2648F380C008382A4BC04DA /* EventCursor.swift in Sources */,
 				2319E9F5D5383F14FCDB0AD3 /* EventCursorTests.swift in Sources */,
-				7E1D0A5C3B9248F6A1C4D201 /* EditionTests.swift in Sources */,
 				49B6113BC9F355D6D1CBC704 /* GradingTests.swift in Sources */,
 				5DCC02B8CC3CBD955CA21C7A /* Library.swift in Sources */,
 				DC949112DBD1A83FC8FEC6EE /* LibraryWorkspace.swift in Sources */,
@@ -584,6 +870,8 @@
 				5CB9146EA3760DB0F2840602 /* RewriteRegressionTests.swift in Sources */,
 				FF8A33D681DB1D5D0FD9F496 /* ServerConfig.swift in Sources */,
 				F74291D7D83DC5B8393E9BD7 /* SessionRecording.swift in Sources */,
+				1A7F23FBA85330AAA3CB4437 /* StageRow.swift in Sources */,
+				F82D2B60ECABC943B81C039B /* StageRowTests.swift in Sources */,
 				BCE395CD3C747F934E279344 /* SungNote.swift in Sources */,
 				C5DC47FF16C19A69C87C6050 /* SwaraParser.swift in Sources */,
 				041BDD929ED916FB493D0E0B /* SyncEngine+Actions.swift in Sources */,
@@ -601,7 +889,87 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DABD4D417664D4A65EE18481 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DADB9775A021CAE8060DF2A0 /* Alankar.swift in Sources */,
+				EAF4722E2293F29F6BCEE66D /* AuthSession.swift in Sources */,
+				14A5864ECC714D1638B93179 /* Breakdown.swift in Sources */,
+				80F97A60D5890867CA182751 /* BreakdownView.swift in Sources */,
+				1CC99F7CF20E56A70B9E5F34 /* Composition.swift in Sources */,
+				7CEBBB464ECC4E9C96528432 /* Device.swift in Sources */,
+				D7ED812F14315BD26925B34E /* Dock.swift in Sources */,
+				BD3573F188D7904EC841143F /* EchoCanceller.swift in Sources */,
+				5CDB1B868B944232A5D37CCF /* EventCursor.swift in Sources */,
+				B3C3DE6FC4D978DF3EA0F9C8 /* HistorySheets.swift in Sources */,
+				D65272FA7D7E0A20041EBA14 /* Library.swift in Sources */,
+				C764A654F0714881595C511A /* LibraryWorkspace.swift in Sources */,
+				45B8F46BDF15652C61703EBE /* LiveJudge.swift in Sources */,
+				C28F2F9933F0D5FDF5327199 /* LiveMark.swift in Sources */,
+				8A75900798E63B7979303E45 /* LoginView.swift in Sources */,
+				A8C58B1CF1202901E078CF64 /* ModeBar.swift in Sources */,
+				99C0550E2165CA934EC75749 /* NoteJudge.swift in Sources */,
+				EA45BCB0928F9C3EAAEF1D36 /* PanchamAPI.swift in Sources */,
+				8CF61DDCCB5FC777726D02DD /* PanchamLogo.swift in Sources */,
+				8B202E519B782004414C973E /* PanchamPhoneApp.swift in Sources */,
+				71C3B51E2F97143C5D83197C /* PerformanceEditorView.swift in Sources */,
+				762AFD17037176799A4D9CF3 /* PhoneLibrary.swift in Sources */,
+				62EC1CA7338634045D8DB2AD /* PhoneMicrophone.swift in Sources */,
+				B0459CB9D06E8B2B707159CE /* PhoneRiyaz.swift in Sources */,
+				F76D5125471F54C1E1AF6200 /* PhoneStage.swift in Sources */,
+				08ED0BFB5E68A3142106C9C1 /* PhoneTable.swift in Sources */,
+				7569B0038734C226664B8D47 /* PhoneTanpura.swift in Sources */,
+				5FA3BE78BF8EC471A9B51EAD /* PitchTrack.swift in Sources */,
+				8EB16B84EDF3AC673D98BE9A /* PlayRing.swift in Sources */,
+				0447031C5A564940B398A4F5 /* PlaybackEngine.swift in Sources */,
+				88A6AB1D0829103D4BC8719A /* PlayerStart.m in Sources */,
+				28BC257DA3AAB058CCEA1826 /* PracticeLog.swift in Sources */,
+				849D7005FD7A612F93156427 /* PracticeView.swift in Sources */,
+				9CD59B62C121F485C86694F9 /* Preferences.swift in Sources */,
+				9290A25B1E931042FC81E775 /* RiyazListener.swift in Sources */,
+				A6919464ECDDB9172D1F97CF /* RiyazSession.swift in Sources */,
+				F8931F8434B4CEFC6871D0BB /* ServerConfig.swift in Sources */,
+				DCCA8D71F51AC74E8CD36C52 /* SessionRecording.swift in Sources */,
+				B5D23774D1427342D6D03F80 /* SongDetails.swift in Sources */,
+				980BA07456FC6A5393242111 /* SongList.swift in Sources */,
+				D1922F624C680DC2C87B4EC5 /* SongView.swift in Sources */,
+				225A7EFBF157EE71D7FC271A /* SoundGuard.swift in Sources */,
+				7BF1778A01C656E972719992 /* SoundSession.swift in Sources */,
+				735E0BD72602C34A3459731C /* SoundSheet.swift in Sources */,
+				5662CBE88405CBF60A0850F2 /* StageParts.swift in Sources */,
+				C8764411F825BA113DBC6144 /* StageRow.swift in Sources */,
+				243CE8EE95DBC39A0410059D /* SungNote.swift in Sources */,
+				8A5A56797B50ACDD7535A155 /* SwaraParser.swift in Sources */,
+				25899DD74B997F3896514F14 /* SwaraView.swift in Sources */,
+				0B747C436D985B06CF63F295 /* SyncEngine+Actions.swift in Sources */,
+				CF3B2C6D0C58F18D31F4A6CB /* SyncEngine.swift in Sources */,
+				2516D9F7C06054F2CD2D0D69 /* SyncState.swift in Sources */,
+				30A9A896E2B0A61F1CC095E8 /* Taal.swift in Sources */,
+				143E7FEDA119E443C55A8421 /* TablaTheka.swift in Sources */,
+				416BD59BF2FC2FDD0F46F141 /* TanpuraDrone.swift in Sources */,
+				287041EF4D5CA2C903D2148E /* TanpuraStage.swift in Sources */,
+				FBB8D15C1EBD2888ECD8CE12 /* TanpuraTuning.swift in Sources */,
+				96F603B11645AAE69EC58C14 /* TanpuraView.swift in Sources */,
+				34AA86BA97963D6377DA9C57 /* TestSinger.swift in Sources */,
+				0CA00E27A2D7326E04EF31CC /* Theka.swift in Sources */,
+				F4820CE618DA4512E7B9C3A0 /* ThekaView.swift in Sources */,
+				D5FCCB7FDB484057918521A1 /* Theme.swift in Sources */,
+				ECDA19A2D0DFBE5E2540B399 /* TunerEngine.swift in Sources */,
+				F57B7B490A8B785F0B2001B8 /* Writer.swift in Sources */,
+				63C3E3B0C08DA8B4BB516A88 /* WritingKeys.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		08F1F8F4D923AECCDD73A5DD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DAA526CFAA3BC251329A8DAC /* PanchamPhone */;
+			targetProxy = E5159E5FFFF17CB11708BFA7 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		16E14C5C333E00C1A098E90F /* Debug */ = {
@@ -684,6 +1052,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Pancham/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
@@ -691,10 +1060,29 @@
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.harshagrawal.pancham;
 				PRODUCT_NAME = Pancham;
-				SDKROOT = macosx;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.10;
+			};
+			name = Debug;
+		};
+		7FB57AAA5978B4E0AD9AE079 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.harshagrawal.pancham.phone.uitests;
+				PRODUCT_NAME = PanchamPhoneUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = PanchamPhone;
 			};
 			name = Debug;
 		};
@@ -735,6 +1123,27 @@
 				SWIFT_OBJC_BRIDGING_HEADER = Pancham/Audio/PlayerStart.h;
 			};
 			name = Release;
+		};
+		AE2A94EFBA0D31FC4847BC5A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconDev;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				COMBINE_HIDPI_IMAGES = NO;
+				DEVELOPMENT_TEAM = "$(PANCHAM_TEAM)";
+				ENABLE_HARDENED_RUNTIME = NO;
+				INFOPLIST_FILE = PanchamPhone/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.harshagrawal.pancham.phone.dev;
+				PRODUCT_NAME = "Pancham Dev";
+				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = Pancham/Audio/PlayerStart.h;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
 		};
 		D22E90D4A92848FEEE446F24 /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -791,16 +1200,56 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Pancham/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.harshagrawal.pancham;
 				PRODUCT_NAME = Pancham;
-				SDKROOT = macosx;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.10;
+			};
+			name = Release;
+		};
+		E4279850C4F3A15CB56CEAB0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.harshagrawal.pancham.phone.uitests;
+				PRODUCT_NAME = PanchamPhoneUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = PanchamPhone;
+			};
+			name = Release;
+		};
+		ED3C02522E2EB8548986F6D8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				COMBINE_HIDPI_IMAGES = NO;
+				DEVELOPMENT_TEAM = "$(PANCHAM_TEAM)";
+				ENABLE_HARDENED_RUNTIME = NO;
+				INFOPLIST_FILE = PanchamPhone/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.harshagrawal.pancham.phone;
+				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = Pancham/Audio/PlayerStart.h;
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -827,6 +1276,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		061A2F715023B4192393EB3B /* Build configuration list for PBXNativeTarget "PanchamPhone" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AE2A94EFBA0D31FC4847BC5A /* Debug */,
+				ED3C02522E2EB8548986F6D8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		1E0109F51BE77635AF0E0528 /* Build configuration list for PBXNativeTarget "Pancham" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -850,6 +1308,15 @@
 			buildConfigurations = (
 				4FEE7750857BC37896412C22 /* Debug */,
 				D22E90D4A92848FEEE446F24 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C8B34469091082A1B65E1942 /* Build configuration list for PBXNativeTarget "PanchamPhoneUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7FB57AAA5978B4E0AD9AE079 /* Debug */,
+				E4279850C4F3A15CB56CEAB0 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

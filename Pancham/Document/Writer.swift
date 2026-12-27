@@ -7,6 +7,8 @@ import Observation
 final class Writer {
     enum Key: Equatable {
         case letter(Character)
+        /// A whole swara at once, as the phone's keys give it, such as `.M'`.
+        case swara(String)
         case space, delete, tab, enter, left, right, up, down
     }
 
@@ -47,6 +49,12 @@ final class Writer {
         octave = ""
     }
 
+    /// The matra the caret is on.
+    var box: CellBox? {
+        guard let line, line.cells.indices.contains(cell) else { return nil }
+        return line.cells[cell]
+    }
+
     /// Whether the caret is in the words, where a text field takes the typing.
     var isInWords: Bool { line?.type == .lyric }
 
@@ -82,6 +90,8 @@ final class Writer {
             if swaras.isEmpty { step(by: -1) } else { write(isFresh ? "" : swaras.dropLast().joined(separator: " ")) }
         case .letter(let letter):
             type(letter)
+        case .swara(let swara):
+            add(swara)
         }
     }
 
@@ -100,22 +110,28 @@ final class Writer {
         case "S", "R", "G", "M", "P", "D", "N", "r", "g", "d", "n", "s", "m", "p", "-":
             // Sa, Ma and Pa have no komal form, so their small letters mean the same as the large ones.
             let swara = letter == "-" ? "-" : octave + ("smp".contains(letter) ? letter.uppercased() : String(letter))
-            octave = ""
-            if isFresh || text.isEmpty {
-                write(swara)
-            } else if text.split(separator: " ").count < Self.mostSwaras {
-                write(text + " " + swara)
-            } else {
-                return
-            }
-            hear()
+            add(swara)
         default:
             break
         }
     }
 
+    private func add(_ swara: String) {
+        guard let line, line.type == .notation else { return }
+        octave = ""
+        let text = line.cells[cell].text
+        if isFresh || text.isEmpty {
+            write(swara)
+        } else if text.split(separator: " ").count < Self.mostSwaras {
+            write(text + " " + swara)
+        } else {
+            return
+        }
+        hear()
+    }
+
     private func write(_ text: String) {
-        guard let composition, let row, let box = line?.cells[cell] else { return }
+        guard let composition, let row, let box else { return }
         isFresh = false
         guard box.text != text else { return }
         composition.registerCellUndo(section: row.section, line: row.line, cell: cell, restoring: box.text)

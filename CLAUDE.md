@@ -32,7 +32,7 @@ That is a Debug build, which is **Pancham Dev**, not the app Harsh uses. `Editio
 
 ## Architecture
 
-Single target `Pancham`, built from source under `Pancham/`:
+The Mac app is the target `Pancham`, built from source under `Pancham/`:
 
 - `App/PanchamApp.swift` — `@main`, one `WindowGroup` showing `RootView`. `App/Library.swift` scans a folder of `.pancham` files (and reports renames/deletes to sync); `App/Preferences.swift` holds the pending-open URL.
 - `Document/`
@@ -49,6 +49,17 @@ Single target `Pancham`, built from source under `Pancham/`:
 - `Views/` — one window (`RootView.swift`, `LibraryEditor`): `ModeBar` along the top, the page of the chosen `Mode`, and `SoundBar` along the bottom. Tanpura is `TanpuraStage` (the strings, `ThekaView` or `VoiceView`), with no sidebar. Riyaz is `AlankarList` beside `RiyazStage` (the alankar under `PastSessions`, or `PracticeView` and `BreakdownView`). Songs is `LibrarySidebar` beside `SongPage`, which holds one `NotationTable` per section. Songs play and are written on the same page. `KeyMonitor` hears the keys that no text field has taken.
 - `Theme/Theme.swift` — colour and font tokens, each colour with a day and a night value, and the small shared controls. Titles go through `Theme.serif(for:)`, which picks Devanagari or New York by script. Text has six sizes (`Theme.TextSize`) and no others: San Francisco (`Theme.ui`) for everything that is read or pressed, New York (`Theme.serif`) for titles and scores. Only the notation and the bols scale with their page.
 - `Resources/Fonts/` — one variable-font TTF, Noto Serif Devanagari. Registered via `ATSApplicationFontsPath=Fonts` in `Info.plist`, referenced in `Theme` by family name. The Latin faces are the system's own.
+
+## Pancham for iPhone
+
+Target and scheme `PanchamPhone` (iOS 18, iPhone only, portrait). It compiles `Pancham/` without the Mac's own windows (the `excludes` in `project.yml`) and puts `PanchamPhone/` in their place, so a change to a shared file reaches both apps: build both.
+
+- `Sync/Device.swift` says which of the two this is, for wording and small layout differences (`Device.isPhone`, `Theme.margin`, `Columns`). Screens that work differently on a phone have their own view in `PanchamPhone/`.
+- `App/PhoneLibrary.swift` is what `LibraryEditor` is on the Mac: the modes as tabs over one `PlaybackEngine` and one `RiyazSession`. `Sound/Dock.swift` takes the place of `SoundBar`. `App/SoundGuard.swift` handles calls, headphones, the lock screen and the idle timer.
+- `Audio/SoundSession.swift` owns the `AVAudioSession`. The microphone is always an engine of its own (`PhoneMicrophone`): an engine that has touched its `inputNode` won't start again once the session only plays.
+- Riyaz shows a pass in rows (`StageRow`): at most eight notes, short phrases together. A song's line is broken at a vibhag (`TaalID.parts`). Writing uses `WritingKeys`, which gives `Writer` whole swaras.
+- `CI=1 scripts/phone_tests FOLDER` goes through every mode in a simulator and leaves a picture of each screen in FOLDER. With `PANCHAM_TEST_SINGER` set, a debug build sings the alankars itself in place of the microphone.
+- The Release build carries the same access token as the Mac's. It must come out before the app goes to anyone else.
 
 ## Accounts, sync and history
 

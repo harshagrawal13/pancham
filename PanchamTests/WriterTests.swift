@@ -31,6 +31,15 @@ final class WriterTests: XCTestCase {
         XCTAssertEqual(swaras(0, 1), ["N"])
     }
 
+    func testThePhonesKeysGiveWholeSwaras() {
+        writer.press(.swara(".n"))
+        writer.press(.swara("^M'"))
+        writer.press(.space)
+        writer.press(.swara("-"))
+        XCTAssertEqual(swaras(0, 2), [".n ^M'", "-"])
+        XCTAssertEqual(writer.box?.text, "-")
+    }
+
     func testDeleteTakesOneSwaraThenGoesBack() {
         type("S RG")
         writer.press(.delete)

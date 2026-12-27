@@ -1,0 +1,60 @@
+#!/bin/bash
+# Goes through the iPhone app in a simulator, against Pancham Dev's own server, and keeps a picture of every screen.
+# For GitHub's Macs: like check_dev_opens, it begins by deleting whatever Pancham Dev holds.
+#
+#   CI=1 scripts/phone_tests path/for/the/pictures
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ -n "${CI:-}" ] || { echo "This deletes Pancham Dev's songs. Set CI=1 to run it anyway." >&2; exit 1; }
+pictures=$1
+
+scripts/dev reset
+scripts/dev start
+data=$(mktemp -d)
+account=$(python3 -I scripts/dev_session "$data/session.json")
+python3 -I PanchamPhoneUITests/past_sessions.py "$data/accounts/$account/riyaz"
+
+phone=$(xcrun simctl list devices available -j | python3 -I -c '
+import json, re, sys
+found = []
+for runtime, devices in json.load(sys.stdin)["devices"].items():
+    version = re.search(r"iOS-(\d+)-(\d+)", runtime)
+    if version:
+        found += [((int(version[1]), int(version[2])), d["name"] in ("iPhone 17", "iPhone 16"), d["udid"], d["name"])
+                  for d in devices if d["name"].startswith("iPhone")]
+best = max(found)
+print(best[2])
+print("on", best[3], best[0], file=sys.stderr)')
+xcrun simctl boot "$phone" 2>/dev/null || true
+xcrun simctl bootstatus "$phone" >/dev/null
+xcrun simctl status_bar "$phone" override --time 9:41 --batteryState charged --batteryLevel 100
+
+mkdir -p "$pictures"
+status=0
+
+# go NAME ACTION ARGS...: runs the tests, then keeps their pictures
+go() {
+  local result=build/$1.xcresult raw
+  rm -rf "$result"
+  TEST_RUNNER_PANCHAM_DATA_DIR="$data" xcodebuild "${@:2}" -project Pancham.xcodeproj -scheme PanchamPhone \
+    -destination "id=$phone" -derivedDataPath build/phone -resultBundlePath "$result" || status=$?
+  raw=$(mktemp -d)
+  xcrun xcresulttool export attachments --path "$result" --output-path "$raw" || return 0
+  python3 -I - "$raw" "$pictures" <<'PY'
+import json, re, shutil, sys
+from pathlib import Path
+
+raw, out = Path(sys.argv[1]), Path(sys.argv[2])
+for test in json.loads((raw / "manifest.json").read_text()):
+    for item in test["attachments"]:
+        name = re.sub(r"_\d+_[0-9A-F-]{36}", "", item["suggestedHumanReadableName"]).replace(" ", "-")
+        shutil.copy(raw / item["exportedFileName"], out / name)
+PY
+}
+
+xcrun simctl ui "$phone" appearance light
+go day test -skip-testing:PanchamPhoneUITests/PhoneTests/testNight
+xcrun simctl ui "$phone" appearance dark
+go night test-without-building -only-testing:PanchamPhoneUITests/PhoneTests/testNight
+scripts/dev stop
+exit $status
