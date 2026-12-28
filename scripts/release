@@ -33,7 +33,9 @@ build() {  # the folder to build, version
     MARKETING_VERSION="$2" CURRENT_PROJECT_VERSION="$number" build
 
   codesign --verify --deep --strict "$built"
-  lipo "$built/Contents/MacOS/Pancham" -verify_arch arm64 x86_64 || fail "It doesn't run on both kinds of Mac."
+  for arch in arm64 x86_64; do  # one at a time: Xcode 27's lipo takes no more
+    lipo "$built/Contents/MacOS/Pancham" -verify_arch "$arch" || fail "It doesn't run on both kinds of Mac."
+  done
   [ "$(info "$built" CFBundleShortVersionString)" = "$2" ] || fail "The app doesn't carry version $2."
   [ "$(info "$built" CFBundleVersion)" = "$number" ] || fail "The app doesn't carry build number $number."
   [ -n "$(info "$built" PanchamAccessClientID)" ] || fail "The app has no access token."
