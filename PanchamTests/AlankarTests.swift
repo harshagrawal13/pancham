@@ -45,18 +45,26 @@ final class AlankarTests: XCTestCase {
             let swar = own.prefix(own.count / 2), aakar = own.suffix(own.count / 2)
             XCTAssertTrue(swar.allSatisfy { $0.voice == .swar } && aakar.allSatisfy { $0.voice == .aakar })
             XCTAssertEqual(swar.map(\.phrases), aakar.map(\.phrases))
-            let firstAvroh = swar.firstIndex { $0.direction == .avroh }!
-            XCTAssertTrue(swar[firstAvroh...].allSatisfy { $0.direction == .avroh }, "every aaroh comes before every avroh")
+            for (number, pass) in swar.enumerated() {
+                XCTAssertEqual(pass.direction, number.isMultiple(of: 2) ? .aaroh : .avroh, "every aaroh is followed by its avroh")
+            }
         }
         XCTAssertEqual(passes.map(\.alankar), passes.map(\.alankar).sorted())
     }
 
-    func testEveryPassOpensAGroupOfFourAndEveryHalfIsFollowedByAtLeastFourBeatsOfRest() {
+    func testEachLengthOfTheFirstAlankarGoesUpAndComesDownBeforeTheNext() {
+        let swar = passes.prefix { $0.alankar == 0 && $0.voice == .swar }
+        XCTAssertEqual(swar.map { $0.phrases[0].joined(separator: " ") }.prefix(6),
+                       ["S R", "^S N", "S R G", "^S N D", "S R G M", "^S N D P"])
+        XCTAssertEqual(swar.map { $0.phrases[0].count }, [2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8])
+    }
+
+    func testEveryPassOpensAGroupOfFourAndWaitsFourBeatsExceptBeforeALongerPhrase() {
         for (pass, next) in zip(passes, passes.dropFirst()) {
             XCTAssertEqual(next.start, pass.start + pass.beats)
             XCTAssertTrue(next.start.isMultiple(of: 4))
-            let sameHalf = (pass.alankar, pass.voice, pass.direction) == (next.alankar, next.voice, next.direction)
-            XCTAssertTrue(sameHalf ? (0..<4).contains(pass.rests) : (4..<8).contains(pass.rests))
+            let growsOn = pass.direction == .avroh && (pass.alankar, pass.voice) == (next.alankar, next.voice)
+            XCTAssertTrue(growsOn ? (0..<4).contains(pass.rests) : (4..<8).contains(pass.rests))
         }
     }
 
@@ -77,6 +85,6 @@ final class AlankarTests: XCTestCase {
             XCTAssertEqual(AlankarSession.index(atMatra: pass.start), index)
             XCTAssertEqual(AlankarSession.index(atMatra: pass.start + pass.beats - 1), index)
         }
-        XCTAssertEqual(passes[AlankarSession.firstPass(of: 0, .aakar, .avroh)].start, 248 + 124)
+        XCTAssertEqual(passes[AlankarSession.firstPass(of: 0, .aakar, .avroh)].start, 272 + 20)
     }
 }

@@ -84,8 +84,7 @@ private struct AlankarStage: View {
         guard let next = next(after: pass) else { return "That was the last one" }
         if next.alankar != pass.alankar { return "Then alankar \(next.alankar + 1)" }
         if next.voice != pass.voice { return "Then the same in aakar" }
-        if next.direction != pass.direction { return "Then the avroh" }
-        return "Then"
+        return next.direction == .avroh ? "Then the avroh" : "Then a longer phrase"
     }
 }
 

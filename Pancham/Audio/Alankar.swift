@@ -62,10 +62,11 @@ struct AlankarPass: Sendable {
     var beats: Int { sung + rests }
 }
 
-/// Every alankar in turn: aaroh and avroh in swar, then both again in aakar.
+/// Every alankar in turn: aaroh and avroh in swar, then both again in aakar. Where the phrase grows, each length goes up
+/// and comes down before the next.
 enum AlankarSession {
     static let bpm = 80
-    /// The wait between an aaroh and its avroh, and before whatever follows the avroh.
+    /// The wait between an aaroh and its avroh, and before the aakar or the next alankar.
     static let wait = 4
 
     static let passes: [AlankarPass] = {
@@ -73,12 +74,13 @@ enum AlankarSession {
         var start = 0
         for (index, alankar) in Alankar.all.enumerated() {
             for voice in AlankarPass.Voice.allCases {
-                for direction in AlankarPass.Direction.allCases {
-                    for (number, phrases) in alankar.passes.enumerated() {
+                for (number, phrases) in alankar.passes.enumerated() {
+                    for direction in AlankarPass.Direction.allCases {
                         let written = phrases.map { $0.map { note($0, direction) } }
                         let sung = written.reduce(0) { $0 + $1.count }
-                        let isLast = number == alankar.passes.count - 1
-                        let rests = (4 - sung % 4) % 4 + (isLast ? wait : 0)
+                        // Only the way from an avroh to the next, longer phrase goes without the wait.
+                        let growsOn = direction == .avroh && number < alankar.passes.count - 1
+                        let rests = (4 - sung % 4) % 4 + (growsOn ? 0 : wait)
                         passes.append(AlankarPass(alankar: index, voice: voice, direction: direction,
                                                   phrases: written, rests: rests, start: start))
                         start += sung + rests
