@@ -9,7 +9,10 @@ struct LoginView: View {
     @State private var email: String = ""
     @State private var code: String = ""
     @State private var busy: Bool = false
+    @State private var isSending = false
     @State private var error: String?
+    /// Said once a second code is on its way.
+    @State private var sentAgain = false
     @State private var activeTask: Task<Void, Never>?
     @FocusState private var focusedField: Step?
 
@@ -19,18 +22,19 @@ struct LoginView: View {
             Text(Edition.name)
                 .font(Theme.serif(.display))
                 .foregroundStyle(Theme.ink)
-                .padding(.top, 18)
+                .padding(.top, 16)
 
-            VStack(spacing: 22) {
+            VStack(spacing: 24) {
                 Text(step == .email
                      ? "Sign in with your email to keep your songs on every Mac you use."
                      : "Enter the 6-digit code sent to \(email.trimmingCharacters(in: .whitespacesAndNewlines)).")
                     .font(Theme.ui(.body))
                     .foregroundStyle(Theme.soft)
                     .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .paragraph()
 
                 if step == .email {
+                    label("Email")
                     TextField("Email", text: $email, prompt: Text(verbatim: "you@example.com"))
                         .font(Theme.ui(.body))
                         .ruledField(isFocused: focusedField == .email)
@@ -40,6 +44,7 @@ struct LoginView: View {
                     SolidButton(busy ? "Sending…" : "Send me a code", action: sendCode)
                         .disabled(isEmpty(email))
                 } else {
+                    label("Code")
                     TextField("123456", text: $code)
                         .font(Theme.ui(.title))
                         .monospacedDigit()
@@ -48,8 +53,11 @@ struct LoginView: View {
                         .focused($focusedField, equals: .code)
                         .textContentType(.oneTimeCode)
                         .onSubmit(verifyCode)
-                    SolidButton(busy ? "Signing in…" : "Sign in", action: verifyCode)
-                        .disabled(isEmpty(code))
+                    SolidButton(!busy ? "Sign in" : isSending ? "Sending a new code…" : "Signing in…", action: verifyCode)
+                        .disabled(isEmpty(code) || busy)
+                    if sentAgain {
+                        Text("A new code is on its way.").font(Theme.ui(.body)).foregroundStyle(Theme.soft).paragraph()
+                    }
                     HStack(spacing: 24) {
                         WordButton("Send it again", action: sendCode)
                         WordButton("Use another email", action: startOver)
@@ -68,7 +76,7 @@ struct LoginView: View {
                         .font(Theme.ui(.body))
                         .foregroundStyle(Theme.accent)
                         .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .paragraph()
                 }
             }
             .frame(width: 320)
@@ -86,6 +94,13 @@ struct LoginView: View {
         }
     }
 
+    private func label(_ text: String) -> some View {
+        Text(text).font(Theme.ui(.label)).foregroundStyle(Theme.soft)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, -20)          // close to its field
+            .accessibilityHidden(true)
+    }
+
     private func isEmpty(_ text: String) -> Bool {
         text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -95,6 +110,7 @@ struct LoginView: View {
         activeTask = nil
         error = nil
         code = ""
+        sentAgain = false
         step = .email
         DispatchQueue.main.async { focusedField = .email }
     }
@@ -104,11 +120,16 @@ struct LoginView: View {
         guard !trimmed.isEmpty, !busy else { return }
         activeTask?.cancel()
         busy = true
+        isSending = true
         error = nil
+        sentAgain = false
+        let isAgain = step == .code
         activeTask = Task {
+            defer { isSending = false }
             do {
                 try await session.requestCode(email: trimmed)
                 guard !Task.isCancelled else { return }
+                sentAgain = isAgain
                 step = .code
                 DispatchQueue.main.async { focusedField = .code }
             } catch is CancellationError {

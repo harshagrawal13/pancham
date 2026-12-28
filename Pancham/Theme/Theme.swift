@@ -17,10 +17,12 @@ enum Theme {
     static let well     = Color(day: 0xEBE8DE, night: 0x21211F)
     static let line     = Color(day: 0xE3E0D5, night: 0x33322E)
     static let ink      = Color(day: 0x141413, night: 0xF0EEE6)
-    static let soft     = Color(day: 0x6B6963, night: 0xA3A098)
+    static let soft     = Color(day: 0x625F59, night: 0xA3A098)
     /// The lines of a song that isn't being sung just now.
     static let faded    = Color(day: 0xAAA69B, night: 0x5D5B54)
-    static let accent   = Color(day: 0xB8502F, night: 0xE07B54)
+    /// The edge of something to write in or drag along. It stands out from the page by 3 to 1.
+    static let track    = Color(day: 0x8C887D, night: 0x6E6B64)
+    static let accent   = Color(day: 0xA84526, night: 0xE07B54)
     /// The disc behind the matra being played.
     static let disc     = Color(day: 0xF2D9CD, night: 0x5A3022)
     static let good     = Color(day: 0x2E7D4F, night: 0x6FBF8F)
@@ -133,6 +135,9 @@ struct SolidButton: View {
     let title: String
     let action: () -> Void
 
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovering = false
+
     init(_ title: String, action: @escaping () -> Void) {
         self.title = title
         self.action = action
@@ -142,13 +147,21 @@ struct SolidButton: View {
         Button(action: action) {
             Text(title)
                 .font(Theme.ui(.body, weight: .medium))
-                .foregroundStyle(Theme.bg)
+                .foregroundStyle(isEnabled ? Theme.bg : Theme.soft)
                 .padding(.horizontal, 20)
                 .frame(height: 36)
-                .background(Theme.ink, in: Capsule())
+                .background(isEnabled ? Theme.ink.opacity(hovering ? 0.84 : 1) : Theme.well, in: Capsule())
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressedStyle())
+        .onHover { hovering = $0 }
+    }
+}
+
+/// Draws the label as it is, a little fainter while it is pressed. A disabled button says so in its own colours.
+struct PressedStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 
@@ -175,13 +188,18 @@ struct MoreMenu<Content: View>: View {
 }
 
 extension View {
+    /// Text of more than one line, with room between the lines and never cut short.
+    func paragraph() -> some View {
+        lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+    }
+
     /// A text field drawn as a line to write on.
     func ruledField(isFocused: Bool = false) -> some View {
         textFieldStyle(.plain)
             .foregroundStyle(Theme.ink)
             .padding(.vertical, 6)
             .overlay(alignment: .bottom) {
-                Rectangle().fill(isFocused ? Theme.accent : Theme.line).frame(height: 1)
+                Rectangle().fill(isFocused ? Theme.accent : Theme.track).frame(height: 1)
             }
     }
 }

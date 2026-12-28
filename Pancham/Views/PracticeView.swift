@@ -41,7 +41,7 @@ struct PracticeView: View {
     private static let cell: CGFloat = 44
 
     private func days(_ month: PracticeMonth, chosen: Date?) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 4) {
                 Text(month.start.formatted(.dateTime.month(.wide).year())).font(Theme.serif(.heading)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 0)
@@ -91,7 +91,7 @@ struct PracticeView: View {
         } label: {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(isOn ? Theme.soft : Theme.line)
+                .foregroundStyle(isOn ? Theme.soft : Theme.track)
                 .frame(width: 30, height: 30)
                 .contentShape(Rectangle())
         }
@@ -163,7 +163,7 @@ private struct SessionRow: View {
 
     var body: some View {
         Button { if let breakdown = session.breakdown { onOpen(breakdown) } } label: {
-            HStack(spacing: 14) {
+            HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(session.start.formatted(date: .omitted, time: .shortened))
                         .font(Theme.ui(.body, weight: .medium))

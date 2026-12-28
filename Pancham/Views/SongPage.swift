@@ -12,6 +12,7 @@ struct SongPage: View {
     let onRestart: () -> Void
     let onPlayingOrder: () -> Void
     let onHistory: () -> Void
+    var isSaved: () -> Bool = { true }
 
     @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -91,6 +92,7 @@ struct SongPage: View {
 
     private func buttons(isWriting: Bool) -> some View {
         HStack(spacing: 16) {
+            if isWriting { SaveMark(isSaved: isSaved) }
             if isReadOnly {
                 WordButton("Add to my library", action: onAddToLibrary)
             } else {
@@ -107,6 +109,15 @@ struct SongPage: View {
                 Button("History…", action: onHistory)
             }
         }
+    }
+}
+
+/// Apart from the page, so that a save never redraws it.
+private struct SaveMark: View {
+    let isSaved: () -> Bool
+
+    var body: some View {
+        Text(isSaved() ? "Saved" : "Saving…").font(Theme.ui(.label)).foregroundStyle(Theme.soft).fixedSize()
     }
 }
 
@@ -144,7 +155,7 @@ private struct SongHead: View {
     private var fields: some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .bottom, spacing: 16) { music; pace }
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .bottom, spacing: 16) { music }
                 HStack(alignment: .bottom, spacing: 16) { pace }
             }

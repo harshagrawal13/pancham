@@ -6,13 +6,13 @@ struct VoiceView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 26) {
-                VStack(spacing: 10) {
+            VStack(spacing: 24) {
+                VStack(spacing: 8) {
                     SungSwara(live: tuner.live)
                     CentsTrail(live: tuner.live)
                 }
                 help
-                VStack(spacing: 10) {
+                VStack(spacing: 8) {
                     Ladder(tuner: tuner)
                     TargetHold(tuner: tuner)
                 }
@@ -183,7 +183,7 @@ private struct VoiceSummary: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .firstTextBaseline, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
                 Text("\(summary.score)%").font(Theme.serif(.title)).foregroundStyle(Theme.accent)
                 Text("in tune, over \(time(summary.voicedSeconds)) of singing").font(Theme.ui(.body)).foregroundStyle(Theme.ink)
             }

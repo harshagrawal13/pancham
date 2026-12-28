@@ -38,7 +38,7 @@ private struct StringsView: View {
 
     var body: some View {
         let isOn = tuner.droneOn
-        VStack(spacing: 30) {
+        VStack(spacing: 32) {
             TimelineView(.animation(paused: !isOn || reduceMotion)) { timeline in
                 let time = timeline.date.timeIntervalSinceReferenceDate
                 Canvas { context, size in

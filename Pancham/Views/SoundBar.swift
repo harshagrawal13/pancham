@@ -28,7 +28,7 @@ struct SoundBar: View {
     let onDone: () -> Void
 
     var body: some View {
-        HStack(spacing: 22) {
+        HStack(spacing: 24) {
             PlayRing(source: source, playback: playback, action: onPlay)
             NowText(source: source, playback: playback, writer: writer)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -58,7 +58,7 @@ struct SoundBar: View {
             } else {
                 SaStep(sa: $playback.tonicMidi, range: PlaybackEngine.tonicRange)
             }
-            HStack(spacing: 22) {
+            HStack(spacing: 24) {
                 if source.isTanpura, case .riyaz(let session) = source {
                     if session.page == .tanpura { tabla(session) }
                     TanpuraLevel(volume: Binding { session.tuner.droneVolume } set: { session.tuner.droneVolume = $0 })
@@ -134,7 +134,7 @@ private struct PlayRing: View {
         Canvas { context, size in
             guard let taal else {       // no beat to count
                 context.stroke(Path(ellipseIn: CGRect(x: size.width / 2 - 28, y: size.height / 2 - 28, width: 56, height: 56)),
-                               with: .color(Theme.line), lineWidth: 1.5)
+                               with: .color(Theme.track), lineWidth: 1.5)
                 return
             }
             let groups = taal.vibhags
@@ -232,63 +232,111 @@ private struct NowText: View {
 
 // MARK: - Tempo and Sa
 
-private struct Stepped: View {
-    let title: String
-    let value: String
-    let width: CGFloat
-    var isChanged = false
-    /// Nil where there is nothing to go back to.
-    var onReset: (() -> Void)?
+private struct Stepped<Title: View, Value: View>: View {
+    let name: String
     let canStep: (Int) -> Bool
     let onStep: (Int) -> Void
     let help: (less: String, more: String)
+    @ViewBuilder let title: Title
+    @ViewBuilder let value: Value
 
     var body: some View {
         VStack(spacing: 2) {
-            Text(title).font(Theme.ui(.label)).foregroundStyle(Theme.soft)
+            title.font(Theme.ui(.label)).foregroundStyle(Theme.soft).frame(height: 16)
             HStack(spacing: 0) {
-                step("minus", -1, help.less)
-                Text(value)
-                    .font(Theme.ui(.body))
-                    .monospacedDigit()
-                    .foregroundStyle(isChanged ? Theme.accent : Theme.ink)
-                    .frame(width: width)
-                    .contentShape(Rectangle())
-                    .onTapGesture { onReset?() }
-                    .help(isChanged ? "Click for the written tempo" : title)
-                step("plus", 1, help.more)
+                StepButton(symbol: "minus", help: help.less, isEnabled: canStep(-1)) { onStep(-1) }
+                value.font(Theme.ui(.body)).monospacedDigit().foregroundStyle(Theme.ink)
+                StepButton(symbol: "plus", help: help.more, isEnabled: canStep(1)) { onStep(1) }
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(title)
+        .accessibilityLabel(name)
     }
+}
 
-    private func step(_ symbol: String, _ delta: Int, _ help: String) -> some View {
-        Button { onStep(delta) } label: {
+private struct StepButton: View {
+    let symbol: String
+    let help: String
+    let isEnabled: Bool
+    let action: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Theme.soft)
+                .foregroundStyle(!isEnabled ? Theme.track : hovering ? Theme.ink : Theme.soft)
                 .frame(width: 30, height: 30)
+                .background(hovering && isEnabled ? Theme.well : .clear, in: Circle())
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressedStyle())
         .buttonRepeatBehavior(.enabled)
-        .disabled(!canStep(delta))
+        .disabled(!isEnabled)
+        .onHover { hovering = $0 }
         .help(help)
         .accessibilityLabel(help)
     }
 }
 
+/// The buttons move the tempo by 5. Clicking the number lets any tempo be typed, and once it differs from the written
+/// one, the title is the way back.
 private struct TempoStep: View {
     let playback: PlaybackEngine
 
+    /// What is being typed. Nil when nothing is.
+    @State private var typed: String?
+    @FocusState private var isTyping: Bool
+
     var body: some View {
         let range = PlaybackEngine.minBPM...PlaybackEngine.maxBPM
-        Stepped(title: "Tempo", value: "\(Int(playback.effectiveBPM))", width: 40,
-                isChanged: playback.tempoOverride != nil, onReset: { playback.tempoOverride = nil },
+        let bpm = Int(playback.effectiveBPM)
+        Stepped(name: "Tempo",
                 canStep: { $0 < 0 ? playback.effectiveBPM > range.lowerBound : playback.effectiveBPM < range.upperBound },
-                onStep: { playback.tempoOverride = min(range.upperBound, max(range.lowerBound, playback.effectiveBPM + Double($0) * 5)) },
-                help: ("Slower", "Faster"))
+                onStep: { typed = nil; set(playback.effectiveBPM + Double($0) * 5) },
+                help: ("Slower", "Faster")) {
+            if playback.tempoOverride != nil, playback.effectiveBPM != playback.writtenBPM {
+                Button("Back to \(Int(playback.writtenBPM))") { typed = nil; playback.tempoOverride = nil }
+                    .buttonStyle(PressedStyle())
+                    .foregroundStyle(Theme.accent)
+                    .help("Back to the written tempo")
+            } else {
+                Text("Tempo")
+            }
+        } value: {
+            Group {
+                if typed != nil {
+                    TextField("Tempo", text: Binding { typed ?? "" } set: { typed = String($0.filter(\.isNumber).prefix(3)) })
+                        .multilineTextAlignment(.center)
+                        .ruledField(isFocused: isTyping)
+                        .focused($isTyping)
+                        .onSubmit(finish)
+                        .onKeyPress(.escape) { typed = nil; return .handled }
+                        .onChange(of: isTyping) { _, isTyping in if !isTyping { finish() } }
+                } else {
+                    Button {
+                        typed = "\(bpm)"
+                        DispatchQueue.main.async { isTyping = true }        // once the field is there
+                    } label: {
+                        Text("\(bpm)").frame(maxWidth: .infinity, minHeight: 30).contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressedStyle())
+                    .help("Click to type a tempo")
+                    .accessibilityLabel("\(bpm) beats a minute")
+                }
+            }
+            .frame(width: 40)
+        }
+    }
+
+    private func set(_ bpm: Double) {
+        playback.tempoOverride = min(PlaybackEngine.maxBPM, max(PlaybackEngine.minBPM, bpm))
+    }
+
+    private func finish() {
+        if let bpm = typed.flatMap(Double.init), bpm != playback.effectiveBPM { set(bpm) }
+        typed = nil
     }
 }
 
@@ -298,8 +346,11 @@ private struct SaStep: View {
     let range: ClosedRange<Int>
 
     var body: some View {
-        Stepped(title: "Sa", value: "\(TunerEngine.noteName(sa)), \(TunerEngine.harmoniumKey(sa))", width: 100,
-                canStep: { range.contains(sa + $0) }, onStep: { sa += $0 }, help: ("Lower Sa", "Raise Sa"))
+        Stepped(name: "Sa", canStep: { range.contains(sa + $0) }, onStep: { sa += $0 }, help: ("Lower Sa", "Raise Sa")) {
+            Text("Sa")
+        } value: {
+            Text("\(TunerEngine.noteName(sa)), \(TunerEngine.harmoniumKey(sa))").frame(width: 100)
+        }
     }
 }
 
@@ -314,7 +365,7 @@ private struct Level: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Button { isOn.toggle() } label: {
-                HStack(spacing: 5) {
+                HStack(spacing: 4) {
                     Text(name)
                     if !isOn { Image(systemName: "speaker.slash.fill").font(.system(size: 10)) }
                 }
@@ -383,16 +434,23 @@ private struct VolumeLine: View {
 
     private static let width: CGFloat = 76
 
+    @State private var hovering = false
+    @GestureState private var isDragging = false
+
     var body: some View {
         let x = Self.width * CGFloat(volume)
+        let handle: CGFloat = isDragging || hovering ? 14 : 10
         ZStack(alignment: .leading) {
-            Rectangle().fill(Theme.line).frame(height: 2)
-            Rectangle().fill(Theme.ink).frame(width: x, height: 2)
-            Circle().fill(Theme.ink).frame(width: 10, height: 10).offset(x: min(Self.width - 10, max(0, x - 5)))
+            Rectangle().fill(Theme.track).frame(height: 2)
+            Capsule().fill(Theme.ink).frame(width: x, height: 4)
+            Circle().fill(Theme.ink).frame(width: handle, height: handle).offset(x: min(Self.width - handle, max(0, x - handle / 2)))
         }
         .frame(width: Self.width, height: 24)
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0).onChanged { volume = Float(min(1, max(0, $0.location.x / Self.width))) })
+        .gesture(DragGesture(minimumDistance: 0).updating($isDragging) { _, on, _ in on = true }.onChanged { volume = Float(min(1, max(0, $0.location.x / Self.width))) })
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: handle)
+        .help("\(name) volume, \(Int((volume * 100).rounded())) percent")
         .accessibilityElement()
         .accessibilityLabel("\(name) volume")
         .accessibilityValue("\(Int((volume * 100).rounded())) percent")
@@ -409,7 +467,7 @@ private struct SwaraPad: View {
     let onDone: () -> Void
 
     var body: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: 16) {
             Text("Space next matra, Tab words, Esc done")
                 .font(Theme.ui(.body))
                 .foregroundStyle(Theme.soft)

@@ -34,11 +34,14 @@ struct LibrarySidebar: View {
                 .padding(.bottom, 12)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
                     songs(in: ws.library, isGlobal: false, canEdit: true)
                     if ws.account.isAdmin || ws.global.totalCount > 0 { shared }
                     if !query.isEmpty, results(in: ws.library).isEmpty, results(in: ws.global).isEmpty {
-                        note("No song matches “\(query)”.")
+                        VStack(alignment: .leading, spacing: 0) {
+                            note("No song matches “\(query)”.")
+                            WordButton("Clear the search", isOn: true) { query = "" }.padding(.horizontal, 12)
+                        }
                     }
                 }
                 .padding(.bottom, 16)
@@ -56,7 +59,7 @@ struct LibrarySidebar: View {
             .padding(.top, 6)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.vertical, 12)
         .background(Theme.side)
         .alert(
             "Move folder to Trash?",
@@ -73,9 +76,24 @@ struct LibrarySidebar: View {
     // MARK: - Search
 
     private var search: some View {
-        TextField("Find a song  ⌘K", text: $query)
-            .focused($isSearching)
-            .font(Theme.ui(.body))
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.soft).accessibilityHidden(true)
+            TextField("Find a song", text: $query, prompt: Text("Find a song").foregroundStyle(Theme.soft))
+                .focused($isSearching)
+                .font(Theme.ui(.body))
+                .textFieldStyle(.plain)
+            if query.isEmpty {
+                Text("⌘K").font(Theme.ui(.label)).foregroundStyle(Theme.soft).accessibilityHidden(true)
+            } else {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(Theme.soft).frame(width: 20, height: 20)
+                }
+                .buttonStyle(PressedStyle())
+                .help("Clear the search")
+                .accessibilityLabel("Clear the search")
+            }
+        }
+            .frame(height: 20)
             .ruledField(isFocused: isSearching)
             .onSubmit {
                 if let first = (results(in: ws.library) + results(in: ws.global)).first { open(first.url) }
@@ -122,7 +140,7 @@ struct LibrarySidebar: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.top, 14)
+            .padding(.top, 16)
             songs(in: ws.global, isGlobal: true, canEdit: ws.account.isAdmin)
         }
     }
@@ -141,7 +159,7 @@ struct LibrarySidebar: View {
                             },
                             onDelete: { folder.files.isEmpty ? actions.onDelete(folder.url) : (folderPendingDelete = folder) },
                             onDrop: { drop($0, on: folder.url, in: library, canEdit: canEdit) }) {
-                    if files.isEmpty { note("Drag a song here").padding(.leading, 18) }
+                    if files.isEmpty { note("Drag a song here").padding(.leading, 16) }
                     ForEach(files) { row($0, in: library, folder: folder, isGlobal: isGlobal, canEdit: canEdit) }
                 }
             }
@@ -297,7 +315,7 @@ private struct FolderBlock<Songs: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Button(action: onToggle) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 9, weight: .semibold))
                             .foregroundStyle(Theme.soft)

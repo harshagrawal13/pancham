@@ -12,6 +12,8 @@ struct HistoryView: View {
     @State private var loadError: String?
     @State private var actionError: String?
     @State private var restoringRev: Int?
+    /// Asked about before it is restored.
+    @State private var asked: RevisionInfo?
     @State private var actionTask: Task<Void, Never>?
 
     private static let dateFormatter: DateFormatter = {
@@ -24,7 +26,7 @@ struct HistoryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text("History")
                         .font(Theme.serif(.heading))
                         .foregroundStyle(Theme.ink)
@@ -52,13 +54,13 @@ struct HistoryView: View {
             }
 
             if loading {
-                VStack(spacing: 10) {
+                VStack(spacing: 8) {
                     ProgressView()
                     Text("Loading history…").font(Theme.ui(.label)).foregroundStyle(Theme.soft)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let loadError {
-                VStack(spacing: 10) {
+                VStack(spacing: 8) {
                     Text(loadError)
                         .font(Theme.ui(.label))
                         .foregroundStyle(Theme.accent)
@@ -70,22 +72,22 @@ struct HistoryView: View {
                 .padding(24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if revisions.isEmpty {
-                Text("No revisions saved on the server yet.")
+                Text("No versions yet. The first is kept once this song reaches the server.")
                     .font(Theme.ui(.body))
                     .foregroundStyle(Theme.soft)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(revisions) { rev in
                     HStack(alignment: .center, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 8) {
-                                Text("Rev \(rev.rev)")
+                                Text("Version \(rev.rev)")
                                     .font(Theme.ui(.body))
                                     .foregroundStyle(Theme.ink)
                                 if rev.rev == revisions.first?.rev {
                                     Text("Current")
                                         .font(Theme.ui(.label))
-                                        .padding(.horizontal, 5)
+                                        .padding(.horizontal, 4)
                                         .padding(.vertical, 1)
                                         .background(Theme.accent.opacity(0.14))
                                         .foregroundStyle(Theme.accent)
@@ -117,7 +119,7 @@ struct HistoryView: View {
 
                         if canRestore && rev.rev != revisions.first?.rev && !rev.deleted {
                             Button {
-                                restore(rev: rev.rev)
+                                asked = rev
                             } label: {
                                 if restoringRev == rev.rev {
                                     ProgressView().controlSize(.small)
@@ -137,6 +139,12 @@ struct HistoryView: View {
         }
         .frame(width: 520, height: 460)
         .background(Theme.bg)
+        .alert("Bring back version \(asked?.rev ?? 0)?", isPresented: Binding { asked != nil } set: { if !$0 { asked = nil } }, presenting: asked) { rev in
+            Button("Cancel", role: .cancel) {}
+            Button("Restore") { restore(rev: rev.rev) }
+        } message: { _ in
+            Text("The song changes back to how it was then. The way it is now stays here too, so you can return to it.")
+        }
         .task {
             await loadHistory()
         }
@@ -199,7 +207,7 @@ struct RecentlyDeletedView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text("Recently deleted")
                         .font(Theme.serif(.heading))
                         .foregroundStyle(Theme.ink)
@@ -220,13 +228,13 @@ struct RecentlyDeletedView: View {
             }
 
             if loading {
-                VStack(spacing: 10) {
+                VStack(spacing: 8) {
                     ProgressView()
                     Text("Loading deleted songs…").font(Theme.ui(.label)).foregroundStyle(Theme.soft)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let loadError {
-                VStack(spacing: 10) {
+                VStack(spacing: 8) {
                     Text(loadError)
                         .font(Theme.ui(.label))
                         .foregroundStyle(Theme.accent)
@@ -245,7 +253,7 @@ struct RecentlyDeletedView: View {
             } else {
                 List(docs, id: \.id) { doc in
                     HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 6) {
                                 Text(doc.name)
                                     .font(Theme.ui(.body))
@@ -253,7 +261,7 @@ struct RecentlyDeletedView: View {
                                 if doc.scope == .global {
                                     Text("Shared")
                                         .font(Theme.ui(.label))
-                                        .padding(.horizontal, 5)
+                                        .padding(.horizontal, 4)
                                         .padding(.vertical, 1)
                                         .background(Theme.words)
                                         .foregroundStyle(Theme.soft)
@@ -336,7 +344,7 @@ struct RecentlyDeletedView: View {
 }
 
 private func inlineErrorBanner(_ message: String, onDismiss: @escaping () -> Void) -> some View {
-    HStack(spacing: 10) {
+    HStack(spacing: 8) {
         Image(systemName: "exclamationmark.triangle.fill")
             .foregroundStyle(Theme.accent)
             .font(.system(size: 12))
@@ -349,8 +357,12 @@ private func inlineErrorBanner(_ message: String, onDismiss: @escaping () -> Voi
             Image(systemName: "xmark")
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(Theme.soft)
+                .frame(width: 24, height: 24)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressedStyle())
+        .help("Close this message")
+        .accessibilityLabel("Close this message")
     }
     .padding(.horizontal, 16)
     .padding(.vertical, 8)
