@@ -33,7 +33,7 @@ private struct PastSession: View {
     var body: some View {
         if let breakdown = session.breakdown, let score = breakdown.score {
             Button { onOpen(breakdown) } label: {
-                HStack(alignment: .center, spacing: 10) {
+                HStack(alignment: .center, spacing: 8) {
                     Text("\(score)").font(Theme.serif(.title)).foregroundStyle(Theme.accent)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(day).foregroundStyle(Theme.ink)

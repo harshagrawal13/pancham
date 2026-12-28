@@ -230,7 +230,7 @@ struct LibraryEditor: View {
                 }
             }
         } else if let error = ws.loadError {
-            VStack(spacing: 14) {
+            VStack(spacing: 16) {
                 Text("This song can't be read").font(Theme.serif(.title)).foregroundStyle(Theme.ink)
                 Text(error).font(Theme.ui(.body)).foregroundStyle(Theme.soft)
                 HStack(spacing: 20) {
@@ -258,7 +258,8 @@ struct LibraryEditor: View {
                 },
                 onRestart: { play(from: 0) },
                 onPlayingOrder: { showPerformanceEditor = true },
-                onHistory: showHistory
+                onHistory: showHistory,
+                isSaved: { ws.isSaved }
             )
             .id(ws.selectedURL)
         }
@@ -391,10 +392,10 @@ private struct Notice: View {
             Text(notice)
                 .font(Theme.ui(.body))
                 .foregroundStyle(Theme.bg)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
                 .background(Theme.ink, in: Capsule())
-                .padding(.bottom, 18)
+                .padding(.bottom, 16)
                 .transition(.opacity)
         }
     }
@@ -452,7 +453,7 @@ private struct NameSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             Text(title)
                 .font(Theme.serif(.heading))
                 .foregroundStyle(Theme.ink)

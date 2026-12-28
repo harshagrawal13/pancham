@@ -15,7 +15,7 @@ struct PerformanceEditorView: View {
         VStack(alignment: .leading, spacing: 0) {
             // Header
             HStack {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text("Playing order")
                         .font(Theme.serif(.heading))
                         .foregroundStyle(Theme.ink)
@@ -71,12 +71,16 @@ struct PerformanceEditorView: View {
                             }
                         } label: {
                             Image(systemName: "trash")
-                                .font(.system(size: 11))
-                                .foregroundStyle(Theme.accent.opacity(0.8))
+                                .font(.system(size: 12))
+                                .foregroundStyle(Theme.accent)
+                                .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressedStyle())
+                        .help("Remove from the order")
+                        .accessibilityLabel("Remove \(stepLabel(step)) from the order")
                     }
-                    .padding(.vertical, 3)
+                    .padding(.vertical, 4)
                 }
                 .onMove { from, to in
                     mutateSteps(actionName: "Reorder Performance") { steps in
@@ -91,7 +95,7 @@ struct PerformanceEditorView: View {
 
             // Footer
             HStack {
-                Menu("+ Add line") {
+                Menu("Add a line") {
                     ForEach(Array(composition.sections.enumerated()), id: \.offset) { si, section in
                         let secName = section.name.isEmpty ? "Section \(si + 1)" : section.name
                         let notationIndices = section.lines.indices.filter { section.lines[$0].type == .notation }

@@ -223,6 +223,9 @@ final class PlaybackEngine {
     @ObservationIgnored private var playbackStartOffset: Double = 0
     @ObservationIgnored private var pausedOffset: Double = 0
 
+    /// What the song or the alankars ask for, whatever tempo was chosen since.
+    var writtenBPM: Double { min(Self.maxBPM, max(Self.minBPM, scoreBPM)) }
+
     var effectiveBPM: Double {
         min(Self.maxBPM, max(Self.minBPM, tempoOverride ?? scoreBPM))
     }

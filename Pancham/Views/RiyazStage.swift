@@ -69,6 +69,7 @@ private struct AlankarStage: View {
                  : "Press play to carry on from alankar \(pass.alankar + 1).")
                 .font(Theme.ui(.body))
                 .foregroundStyle(Theme.soft)
+                .lineSpacing(4)
                 .frame(maxWidth: 440)
         }
         .multilineTextAlignment(.center)
@@ -83,8 +84,7 @@ private struct AlankarStage: View {
         guard let next = next(after: pass) else { return "That was the last one" }
         if next.alankar != pass.alankar { return "Then alankar \(next.alankar + 1)" }
         if next.voice != pass.voice { return "Then the same in aakar" }
-        if next.direction != pass.direction { return "Then the avroh" }
-        return "Then"
+        return next.direction == .avroh ? "Then the avroh" : "Then a longer phrase"
     }
 }
 
@@ -263,7 +263,7 @@ private struct WaitView: View {
 
     var body: some View {
         VStack(spacing: 32) {
-            HStack(spacing: 26) {
+            HStack(spacing: 24) {
                 ForEach(0..<count, id: \.self) { beat in
                     Circle()
                         .fill(beat <= filled ? Theme.accent : .clear)
@@ -271,7 +271,7 @@ private struct WaitView: View {
                         .frame(width: 18, height: 18)
                 }
             }
-            HStack(spacing: 18) {
+            HStack(spacing: 16) {
                 Text(text).font(Theme.serif(.heading)).foregroundStyle(Theme.soft)
                 if let notes = next?.phrases.first?.prefix(8) {
                     ForEach(Array(notes.enumerated()), id: \.offset) { _, note in
@@ -329,8 +329,13 @@ private struct PhraseMap: View {
                                                      y: size.height * (0.84 - CGFloat(height + 1) * 0.076))
                                 let mark = marks[pass.start + start + n]
                                 let radius: CGFloat = mark == nil ? 2 : 3.5
-                                context.fill(Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius)),
-                                             with: .color(mark.map { $0 == .inTune ? Theme.good : Theme.bad } ?? color(of: p)))
+                                let dot = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius))
+                                // A note that was off is hollow too, for eyes that don't tell red from green.
+                                if let mark, mark != .inTune {
+                                    context.stroke(dot, with: .color(Theme.bad), lineWidth: 1.8)
+                                } else {
+                                    context.fill(dot, with: .color(mark == nil ? color(of: p) : Theme.good))
+                                }
                             }
                         }
                         .frame(width: max(1, unit * CGFloat(notes.count)))

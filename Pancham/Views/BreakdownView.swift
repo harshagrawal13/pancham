@@ -12,7 +12,7 @@ struct BreakdownView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 34) {
+            VStack(alignment: .leading, spacing: 32) {
                 VStack(alignment: .leading, spacing: 6) {
                     WordButton("All sessions", action: onBack)
                     title
@@ -41,7 +41,7 @@ struct BreakdownView: View {
     }
 
     private var title: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 18) {
+        HStack(alignment: .firstTextBaseline, spacing: 16) {
             if let score = breakdown.score {
                 Text("\(score)")
                     .font(Theme.serif(.score))
@@ -55,7 +55,7 @@ struct BreakdownView: View {
                 Text(breakdown.headline)
                     .font(Theme.ui(.body))
                     .foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .paragraph()
                 Text("\(breakdown.date.formatted(date: .abbreviated, time: .shortened)), \(breakdown.bpm) BPM")
                     .font(Theme.ui(.label))
                     .foregroundStyle(Theme.soft)
@@ -64,7 +64,7 @@ struct BreakdownView: View {
     }
 
     private func tempoChoice(_ faster: Int) -> some View {
-        HStack(spacing: 18) {
+        HStack(spacing: 16) {
             Text(tempo == faster ? "Your next session opens at \(faster) BPM." : "You are ready for a little more speed. Try \(faster) BPM next time?")
                 .font(Theme.ui(.body))
                 .foregroundStyle(Theme.ink)
@@ -92,36 +92,35 @@ struct BreakdownView: View {
                 Text(aspect.score.map(String.init) ?? "–").font(Theme.serif(.heading)).foregroundStyle(Theme.ink)
             }
             GeometryReader { geo in
-                Capsule().fill(Theme.line)
+                Capsule().fill(Theme.track.opacity(0.45))
                     .overlay(alignment: .leading) {
                         Capsule().fill(Theme.accent).frame(width: geo.size.width * Double(aspect.score ?? 0) / 100)
                     }
             }
-            .frame(height: 3)
+            .frame(height: 4)
             Text(aspect.remark)
                 .font(Theme.ui(.label))
                 .foregroundStyle(Theme.soft)
-                .fixedSize(horizontal: false, vertical: true)
+                .paragraph()
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private func points(_ title: String, _ lines: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 12) {
             heading(title)
             ForEach(lines, id: \.self) { line in
                 Text(line)
                     .font(Theme.ui(.body))
                     .foregroundStyle(Theme.ink)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .paragraph()
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private var moves: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 8) {
             heading("Moves to clean up")
             ForEach(breakdown.weakMoves) { move in
                 VStack(alignment: .leading, spacing: 1) {
@@ -146,9 +145,9 @@ struct BreakdownView: View {
     }
 
     private var swaras: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 8) {
             heading("Each swar")
-            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
                 ForEach(breakdown.swaras) { swar in
                     GridRow {
                         Text(SwarName.of(swar.swar).capitalized).font(Theme.ui(.body, weight: .medium)).foregroundStyle(Theme.ink)

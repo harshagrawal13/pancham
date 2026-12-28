@@ -34,7 +34,7 @@ struct ModeBar<Menu: View>: View {
 
     var body: some View {
         ZStack {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 PanchamLogo(height: 26)
                 Text(Edition.name).font(Theme.serif(.heading)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 0)
@@ -71,6 +71,8 @@ struct Choices<Option: Hashable>: View {
     let onChoose: (Option) -> Void
     var help: (Option) -> String = { _ in "" }
 
+    @State private var pointed: Option?
+
     var body: some View {
         HStack(spacing: 2) {
             ForEach(options, id: \.self) { option in
@@ -78,7 +80,7 @@ struct Choices<Option: Hashable>: View {
                 Button { onChoose(option) } label: {
                     Text(name(option))
                         .font(Theme.ui(.body, weight: isOn ? .medium : .regular))
-                        .foregroundStyle(isOn ? Theme.ink : Theme.soft)
+                        .foregroundStyle(isOn || option == pointed ? Theme.ink : Theme.soft)
                         .frame(width: width, height: 30)
                         .background {
                             if isOn {
@@ -88,6 +90,7 @@ struct Choices<Option: Hashable>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .onHover { if $0 { pointed = option } else if pointed == option { pointed = nil } }
                 .help(help(option))
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }

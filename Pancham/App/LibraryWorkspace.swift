@@ -32,7 +32,8 @@ final class LibraryWorkspace {
     private(set) var notice: String?
 
     @ObservationIgnored private var loadedURL: URL?
-    @ObservationIgnored private var unsavedURL: URL?
+    private var unsavedURL: URL?
+    var isSaved: Bool { unsavedURL == nil }
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
@@ -169,7 +170,7 @@ final class LibraryWorkspace {
 
     private func handleMutation() {
         guard let url = loadedURL, canSave(url) else { return }
-        unsavedURL = url
+        if unsavedURL != url { unsavedURL = url }       // not on every key, because the page shows it
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             do {
